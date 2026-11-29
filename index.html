@@ -548,7 +548,7 @@ ${sorted.map(a=>{const s=st[a.id]||{n:0},b=shown(a);return`<div class="arow"><sp
 async function plaidCall(body){const{data,error}=await sb.functions.invoke('plaid',{body});if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
 function plaidScript(){return window.Plaid?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.plaid.com/link/v2/stable/link-initialize.js';s.onload=ok;s.onerror=()=>no(new Error('Couldn’t load Plaid. Check your connection.'));document.head.appendChild(s)})}
 async function openPlaid(itemId){const say=m=>{const o=$('#plaidout');if(o)o.textContent=m};
-  try{say('Opening Plaid…');await plaidScript();const{link_token,env}=await plaidCall({action:'link',item_id:itemId||undefined});
+  try{say('Opening Plaid…');const{link_token,env}=await plaidCall({action:'link',item_id:itemId||undefined});await plaidScript();
     const h=window.Plaid.create({token:link_token,
       onSuccess:async(public_token,meta)=>{try{if(itemId){say('Login fixed. Syncing…');await plaidCall({action:'sync'})}else{say('Saving the connection…');const r=await plaidCall({action:'exchange',public_token,institution:meta?.institution?.name||'Bank'});say(`Connected ${meta?.institution?.name||'your bank'} (${r.accounts} accounts). Pulling transactions; the full history can take a few minutes.`)}
         await reload();setTimeout(reload,6000);setTimeout(reload,20000)}catch(e){say('Couldn’t finish: '+e.message)}},
