@@ -1,4 +1,4 @@
-// Shared server code for the Pit Wall Plaid functions.
+// Shared server code for the Faux Pilot Plaid functions.
 // Runs with the service role, so it can read bank access tokens; the browser never can.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 

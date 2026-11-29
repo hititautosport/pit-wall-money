@@ -20,13 +20,13 @@ Deno.serve(async (req) => {
 
     if (body.action === "ping") {
       let keys = "ok";
-      try { await plaid("/link/token/create", { client_name: "Pit Wall", user: { client_user_id: user.id }, products: ["transactions"], country_codes: ["US"], language: "en" }); }
+      try { await plaid("/link/token/create", { client_name: "Faux Pilot", user: { client_user_id: user.id }, products: ["transactions"], country_codes: ["US"], language: "en" }); }
       catch (e) { keys = (e as Error).message; }
       return json({ env: PLAID_ENV, keys });
     }
 
     if (body.action === "link") {
-      const req: Record<string, unknown> = { client_name: "Pit Wall", user: { client_user_id: user.id }, country_codes: ["US"], language: "en", webhook: WEBHOOK_URL };
+      const req: Record<string, unknown> = { client_name: "Faux Pilot", user: { client_user_id: user.id }, country_codes: ["US"], language: "en", webhook: WEBHOOK_URL };
       if (body.item_id) req.access_token = (await own(body.item_id)).access_token; // fix a login (update mode)
       else { req.products = ["transactions"]; req.transactions = { days_requested: 730 }; }
       const r = await plaid("/link/token/create", req);

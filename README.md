@@ -1,6 +1,6 @@
-# Pit Wall Money
+# Faux Pilot
 
-Personal money app (Copilot-style) for one household.
+Personal money app (Copilot-style, hence the name) for one household.
 
 - `index.html` – the whole app (hosted on GitHub Pages). Sign in with your Supabase login.
 - `supabase/functions/plaid` – connect banks, sync, remove (needs a signed-in user).
