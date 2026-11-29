@@ -134,8 +134,9 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .brand{font-size:26px}
 .pills{position:relative;z-index:2;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:10px calc(-1*max(16px,env(safe-area-inset-left))) 0;padding:2px max(16px,env(safe-area-inset-left))}
 .pills::-webkit-scrollbar,.pager::-webkit-scrollbar{display:none}
-.pill-b{appearance:none;flex:none;border:1px solid transparent;background:none;color:#a9bde3;font:600 18px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:999px;cursor:pointer;white-space:nowrap}
-.pill-b.on{color:#fff;border-color:rgba(88,174,240,.6);background:linear-gradient(180deg,rgba(88,174,240,.3),rgba(88,174,240,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.pill-b{position:relative;z-index:1;appearance:none;flex:none;border:1px solid transparent;background:none;color:#a9bde3;font:600 18px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.pill-b.on{color:#fff}
+.pill-glow{position:absolute;left:0;top:2px;height:44px;width:0;z-index:0;border-radius:999px;border:1px solid rgba(88,174,240,.6);background:linear-gradient(180deg,rgba(88,174,240,.3),rgba(88,174,240,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.22);pointer-events:none;will-change:transform,width}
 #main{flex:1;overflow-y:auto;width:100%}
 .pager{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .pager[hidden],.pills[hidden],#main[hidden]{display:none}
@@ -638,12 +639,20 @@ function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.
 /* ---------- render ---------- */
 const PAGES=[['tx','Transactions'],['dash','Dashboard'],['cats','Categories'],['rec','Recurrings'],['cf','Cash flow'],['acct','Accounts'],['rules','Rules']];
 const VIEWR={tx:vTx,dash:vDash,cats:vCats,rec:vRec,cf:vCF,acct:vAcct,rules:vRules};
-function shell(){if($('#pg-dash'))return;$('#pills').innerHTML=PAGES.map(([k,n])=>`<button class="pill-b" data-a="go" data-v="${k}">${n}</button>`).join('');
+function shell(){if($('#pg-dash'))return;$('#pills').innerHTML='<span class="pill-glow" id="glow" aria-hidden="true"></span>'+PAGES.map(([k,n])=>`<button class="pill-b" data-a="go" data-v="${k}">${n}</button>`).join('');
   $('#pager').innerHTML=PAGES.map(([k,n])=>`<section class="page" id="pg-${k}" aria-label="${n}"><div class="wrap"></div></section>`).join('');
-  let pt;$('#pager').addEventListener('scroll',()=>{clearTimeout(pt);pt=setTimeout(()=>{const p=$('#pager'),k=PAGES[Math.round(p.scrollLeft/p.clientWidth)]?.[0];if(Date.now()<LOCK)return;if(k&&k!==S.tab){S.tab=k;store.set('tab',k);markPill()}},70)},{passive:true});
+  let raf=0,pt;$('#pager').addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;syncPills()});clearTimeout(pt);pt=setTimeout(()=>{if(Date.now()<LOCK)return;const p=$('#pager'),k=PAGES[Math.round(p.scrollLeft/p.clientWidth)]?.[0];if(k&&k!==S.tab){S.tab=k;store.set('tab',k)}},90)},{passive:true});
   addEventListener('resize',()=>go(S.tab,false))}
-function markPill(){document.querySelectorAll('.pill-b').forEach(b=>{const on=b.dataset.v===S.tab;b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false');if(on){const n=$('#pills');n.scrollTo({left:b.offsetLeft-(n.clientWidth-b.offsetWidth)/2,behavior:'smooth'})}})}
-let LOCK=0;function go(k,smooth=true){if(!VIEWR[k])k='dash';LOCK=Date.now()+(smooth?900:150);S.tab=k;store.set('tab',k);const i=PAGES.findIndex(p=>p[0]===k),p=$('#pager');p.scrollTo({left:i*p.clientWidth,behavior:smooth?'smooth':'auto'});markPill()}
+// The highlight and the name strip follow the swipe frame by frame, so the title moves with the page.
+let lastOn=-1;
+function syncPills(){const p=$('#pager'),strip=$('#pills'),glow=$('#glow'),bs=[...document.querySelectorAll('.pill-b')];if(!p||!bs.length||!p.clientWidth)return;
+  const f=Math.max(0,Math.min(bs.length-1,p.scrollLeft/p.clientWidth)),i=Math.floor(f),j=Math.min(i+1,bs.length-1),t=f-i,b0=bs[i],b1=bs[j],L=(x,y)=>x+(y-x)*t;
+  const left=L(b0.offsetLeft,b1.offsetLeft),w=L(b0.offsetWidth,b1.offsetWidth);
+  glow.style.transform=`translateX(${left}px)`;glow.style.width=w+'px';glow.style.top=b0.offsetTop+'px';glow.style.height=b0.offsetHeight+'px';
+  strip.scrollLeft=left+w/2-strip.clientWidth/2;
+  const on=Math.round(f);if(on!==lastOn){lastOn=on;bs.forEach((b,k)=>{b.classList.toggle('on',k===on);b.setAttribute('aria-current',k===on?'page':'false')})}}
+function markPill(){syncPills()}
+let LOCK=0;function go(k,smooth=true){if(!VIEWR[k])k='dash';LOCK=Date.now()+(smooth?900:150);S.tab=k;store.set('tab',k);const i=PAGES.findIndex(p=>p[0]===k),p=$('#pager');p.scrollTo({left:i*p.clientWidth,behavior:smooth?'smooth':'auto'});if(!smooth)syncPills()}
 function render(){if(!USER)return;ro.disconnect();shell();const first=$('#pager').hidden;$('#main').hidden=true;$('#pager').hidden=false;$('#pills').hidden=false;
   for(const[k]of PAGES)$('#pg-'+k+'>.wrap').innerHTML=VIEWR[k]();renderList();mountCharts();if(first)go(S.tab,false);else markPill()}
 const recalc=()=>{compute();render();refreshSheet()};
