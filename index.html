@@ -233,7 +233,7 @@ async function loadAll(){
   CONNS=conns;
   PG=groups.map(g=>[g.id,g.name,g.color||'#8892a6',g.icon||'']);
   CATS={};cats.forEach(c=>{CATS[c.id]={n:c.name,c:c.color||'#8892a6',p:c.group_id||'none',g:c.kind==='spend'?undefined:c.kind,i:c.icon||''}});
-  CATS.uncat={n:'Needs sorting',c:'#9aa3b5',p:'sys',i:'❓'};
+  CATS.uncat={n:'Uncategorized',c:'#9aa3b5',p:'sys',i:'❓'};
   for(const c of Object.values(CATS))if(!PG.find(g=>g[0]===c.p))PG.push([c.p,c.p==='sys'?'Transfers & unsorted':'No group','#8892a6','']);
   PGN=Object.fromEntries(PG.map(g=>[g[0],g]));
   setAccts(accts);
@@ -409,13 +409,11 @@ function vDash(){
   const daily=new Array(dim).fill(0);for(const t of T){if(mk(t.date)!==k||t.exclude)continue;for(const l of t.lines)if(isSpend(l.cat))daily[+t.date.slice(8)-1]-=l.amt}
   let c=0;const cc=daily.map((v,i)=>i<day?(c+=v):null),spent=cc[day-1]||0,pace=tb*day/dim,under=pace-spent,left=tb-spent;
   D.pace={cc,dim,day,tb,under};
-  const rev=T.filter(t=>t.review),sug=untracked().slice(0,2),recs=recData().filter(r=>r.active&&r.dueNow&&!r.paid).slice(0,5);
+  const sug=untracked().slice(0,2),recs=recData().filter(r=>r.active&&r.dueNow&&!r.paid).slice(0,5);
   const bitems=items.map(i=>({...i,b:budOf(i),s:spentOf(i,k)})).filter(i=>i.b).sort((a,b)=>b.s/b.b-a.s/a.b);
   return`<section class="card hero"><div style="text-align:center">${tb?`<div class="mid">${money(Math.abs(left),false)} ${left>=0?'left':'over'}</div><div class="sub">out of ${money(tb,false)} budgeted</div>`:`<div class="mid">${money(spent,false)} spent</div><div class="sub">in ${MNL[TODAY.getMonth()]} · set budgets on the Categories page</div>`}</div>
 <div class="fig sm" style="margin-top:8px"><svg data-chart="pace" role="img" aria-label="Spending so far this month against your budget pace"></svg></div></section>
 <div class="grid two" style="margin-top:14px">
-<section class="card"><div class="ch"><h2>To review</h2>${rev.length?`<button class="link" data-a="review">View all ${rev.length} ›</button>`:''}</div>
-${rev.length?rev.slice(0,4).map(t=>`<button class="tx" data-a="tx" data-v="${t.id}"><span class="badge" style="--c:${CATS.uncat.c}">${esc(ini(t.merchant))}</span><span class="tmid"><span class="tm">${esc(t.merchant)}</span><span class="ts">${shortD(t.date)} · ${esc(acctS(t.acct))}</span></span>${amt(t.amt)}</button>`).join(''):'<p class="note">Nothing to review. Everything is sorted.</p>'}</section>
 ${sug.length?`<section class="card"><h2>Suggestions</h2>${sug.map(r=>`<div class="sug"><span class="sico">${esc(ICON(r.cat)||'🔁')}</span><div><b>Track ${esc(r.m)}</b><div class="ts wrap2">Looks like a monthly bill, about ${money(r.avg)}. Add it to Recurrings?</div></div><div class="btns" style="grid-column:1/-1;margin-top:6px"><button class="btn sec" data-a="dismiss" data-v="${esc(r.m)}">Dismiss</button><button class="btn" data-a="track" data-v="${esc(r.m)}">Track</button></div></div>`).join('')}</section>`:''}
 <section class="card span"><div class="ch"><h2>Budgets</h2><button class="link" data-a="go" data-v="cats">Categories ›</button></div>
 ${bitems.length?`<div class="rings scroll">${bitems.map(i=>{const p=i.s/i.b,cls=pctCol(p),d=i.b-i.s;return`<button class="rbtn" data-a="itemgo" data-v="${esc(i.key)}">${ring(p,76,i.icon,cls)}<b class="${cls==='over'?'neg':''}">${money(Math.abs(d),Math.abs(d)<100)}</b><span class="ts">${d<0?'over':'left'}</span><span class="ts rname">${esc(i.name)}</span></button>`}).join('')}</div>`:'<p class="note">No budgets yet. Set them on the Categories page.</p>'}</section>
@@ -463,7 +461,7 @@ CH.donut=s=>{const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;const sz=Ma
 const SORTS={'date-desc':'Newest first','date-asc':'Oldest first','amt-desc':'Biggest spend first','amt-asc':'Biggest money in first','abs-desc':'Largest either way',merch:'Merchant A–Z',cat:'Category A–Z',acct:'Account'};
 const GROUPS={none:'No grouping',day:'Day',week:'Week',month:'Month',year:'Year',cat:'Category',grp:'Category group',merch:'Merchant',acct:'Account',tag:'Tag'};
 const RANGES={all:'All time',tm:'This month',lm:'Last month','3m':'Last 3 months',ytd:'This year',ly:'Last year',custom:'Pick dates'};
-const PRESETS=[{name:'Needs sorting',s:{f:{review:true}}},{name:'Biggest this month',s:{sort:'amt-desc',f:{range:'tm',type:'spend'}}},{name:'Cars',s:{group:'cat',f:{cats:['carparts','gas'],range:'3m'}}},{name:'Food',s:{group:'cat',f:{cats:['coffee','groceries','restaurants'],range:'tm'}}},{name:'Amazon',s:{group:'month',f:{amazon:true,range:'ytd'}}},{name:'Top merchants this year',s:{group:'merch',f:{range:'ytd',type:'spend'}}}];
+const PRESETS=[{name:'Biggest this month',s:{sort:'amt-desc',f:{range:'tm',type:'spend'}}},{name:'Cars',s:{group:'cat',f:{cats:['carparts','gas'],range:'3m'}}},{name:'Food',s:{group:'cat',f:{cats:['coffee','groceries','restaurants'],range:'tm'}}},{name:'Amazon',s:{group:'month',f:{amazon:true,range:'ytd'}}},{name:'Top merchants this year',s:{group:'merch',f:{range:'ytd',type:'spend'}}}];
 function bounds(){const f=S.f,y=TODAY.getFullYear(),m=TODAY.getMonth();
   return{tm:[ds(new Date(y,m,1)),ds(TODAY)],lm:[ds(new Date(y,m-1,1)),ds(new Date(y,m,0))],'3m':[ds(new Date(y,m-2,1)),ds(TODAY)],ytd:[ds(new Date(y,0,1)),ds(TODAY)],ly:[ds(new Date(y-1,0,1)),ds(new Date(y-1,11,31))],custom:[f.from||'0000',f.to||'9999'],all:['0000','9999']}[f.range]}
 function filtered(){const f=S.f,[a,b]=bounds(),qq=S.q.trim().toLowerCase();
@@ -484,7 +482,7 @@ function fCount(){const f=S.f,d=F0();return Object.keys(d).filter(k=>k!=='from'&
 function fSum(){const f=S.f,p=[RANGES[f.range]];if(f.range==='custom')p[0]=(f.from?shortD(f.from):'start')+' – '+(f.to?shortD(f.to):'today');
   if(f.cats.length)p.push(f.cats.map(c=>CATS[c]?.n||c).join(', '));if(f.accts.length)p.push(f.accts.map(acctS).join(', '));if(f.tags.length)p.push(f.tags.join(', '));
   if(f.type!=='all')p.push({spend:'Spending',income:'Money in',transfer:'Transfers'}[f.type]);if(f.min!==''||f.max!=='')p.push((f.min!==''?money(+f.min,false):'$0')+' – '+(f.max!==''?money(+f.max,false):'any'));
-  if(f.review)p.push('Needs sorting');if(f.amazon)p.push('Amazon');if(f.split)p.push('Split');if(f.owner!=='all')p.push(f.owner==='joint'?'Joint':'Mine');if(f.rec)p.push('Recurring: '+f.rec);return p.join(' · ')}
+  if(f.amazon)p.push('Amazon');if(f.split)p.push('Split');if(f.owner!=='all')p.push(f.owner==='joint'?'Joint':'Mine');if(f.rec)p.push('Recurring: '+f.rec);return p.join(' · ')}
 function vTx(){const views=[...PRESETS.map((p,i)=>({...p,k:'p'+i})),...VIEWS.map((v,i)=>({...v,k:'u'+i}))],n=fCount();
   return`<section class="card toolbar"><input id="q" type="search" placeholder="Search merchant, category, tag, note or amount" value="${esc(S.q)}" aria-label="Search transactions">
 <div class="row2"><label>Sort<select data-c="sort">${opts(SORTS,S.sort)}</select></label><label>Group by<select data-c="group">${opts(GROUPS,S.group)}</select></label></div>
@@ -495,7 +493,7 @@ const GK={day:t=>[t.date,dLabel(t.date)],week:t=>{const d=pd(t.date);d.setDate(d
 const SORTF={'date-desc':(a,b)=>b.date.localeCompare(a.date),'date-asc':(a,b)=>a.date.localeCompare(b.date),'amt-desc':(a,b)=>a.view-b.view,'amt-asc':(a,b)=>b.view-a.view,'abs-desc':(a,b)=>Math.abs(b.view)-Math.abs(a.view),merch:(a,b)=>a.merchant.localeCompare(b.merchant),cat:(a,b)=>CATS[a.gcat].n.localeCompare(CATS[b.gcat].n),acct:(a,b)=>acctS(a.acct).localeCompare(acctS(b.acct))};
 function txRow(t){const cs=[...new Set(t.lines.map(l=>l.cat))],multi=cs.length>1,c=CATS[t.gcat||t.pcat];
   const sub=multi&&!S.f.cats.length?'Split: '+cs.map(x=>CATS[x].n).slice(0,3).join(', '):t.cat==='uncat'&&t.exclude?'Hidden':c.n;
-  return`<button class="tx${t.exclude?' ex':''}" data-a="tx" data-v="${t.id}"><span class="badge" style="--c:${c.c}">${esc(ini(t.merchant))}</span><span class="tmid"><span class="tm">${esc(t.merchant)}${t.split?'<span class="pill">Split</span>':''}</span><span class="ts">${esc(sub)} · ${esc(acctS(t.acct))} · ${shortD(t.date)}${t.review?' <span class="pill warn">Needs sorting</span>':''}${t.tags.map(x=>` <span class="pill">${esc(x)}</span>`).join('')}</span></span>${amt(t.view)}</button>`}
+  return`<button class="tx${t.exclude?' ex':''}" data-a="tx" data-v="${t.id}"><span class="badge" style="--c:${c.c}">${esc(ini(t.merchant))}</span><span class="tmid"><span class="tm">${esc(t.merchant)}${t.split?'<span class="pill">Split</span>':''}</span><span class="ts">${esc(sub)} · ${esc(acctS(t.acct))} · ${shortD(t.date)}${t.tags.map(x=>` <span class="pill">${esc(x)}</span>`).join('')}</span></span>${amt(t.view)}</button>`}
 function renderList(){const el=$('#txlist');if(!el)return;const list=filtered().sort((a,b)=>SORTF[S.sort](a,b)||b.date.localeCompare(a.date));
   const out=list.filter(t=>t.view<0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0),inn=list.filter(t=>t.view>0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0);
   let h=`<div class="sumline"><span>${list.length.toLocaleString()} transaction${list.length===1?'':'s'}</span><span>Out ${money(-out,false)} · In ${money(inn,false)}</span></div>`,shown=0;
@@ -558,10 +556,10 @@ async function openPlaid(itemId){const say=m=>{const o=$('#plaidout');if(o)o.tex
 
 /* ---------- RULES ---------- */
 function vRules(){const hits={};T.forEach(t=>{if(t.kind==='regular'&&!t.split){const r=ruleCat(t);if(r)hits[r.id]=(hits[r.id]||0)+1}});
-  const unsorted=T.filter(t=>t.review).length,hab=Object.entries(HAB).sort((a,b)=>b[1].n-a[1].n);
+  const hab=Object.entries(HAB).sort((a,b)=>b[1].n-a[1].n);
   return`<div class="grid two"><section class="card span"><h2>Sort rules</h2><p>Rules run from the top down; the first rule that sets a category wins. When no rule matches a new transaction, it gets the category you usually use for that merchant.</p>
 <p class="note">Tell Claude a rule in chat, like “Walmart over $60 is groceries,” and it gets added here. You can also build them yourself.</p>
-<div class="btns"><button class="btn" data-a="newrule">+ New rule</button><button class="btn sec" data-a="review">${unsorted} need sorting</button></div></section>
+<div class="btns"><button class="btn" data-a="newrule">+ New rule</button></div></section>
 <section class="card"><div class="ch"><h2>${RULES.length} rules</h2></div>${RULES.map((r,i)=>`<div class="rule${r.on?'':' off'}"><div class="rmain"><div class="tm">${esc(r.name)}</div><div class="ts wrap2">${esc(ruleText(r))}</div><div class="ts">${hits[r.id]?'Matches '+hits[r.id].toLocaleString()+' transactions':'Doesn’t match anything yet'}</div></div>
 <div class="rbtns"><button class="ib" data-a="ruleup" data-v="${r.id}" aria-label="Move up"${i?'':' disabled'}>↑</button><button class="ib" data-a="ruledown" data-v="${r.id}" aria-label="Move down"${i<RULES.length-1?'':' disabled'}>↓</button><button class="ib${r.on?' on':''}" data-a="ruleon" data-v="${r.id}" aria-pressed="${r.on}">${r.on?'On':'Off'}</button><button class="ib" data-a="editrule" data-v="${r.id}">Edit</button></div></div>`).join('')||'<p class="note">No rules yet.</p>'}</section>
 <section class="card"><h2>Learned from your history</h2><p class="note">${hab.length} merchants you almost always sort the same way. New transactions from them get that category automatically.</p>
@@ -577,7 +575,7 @@ function shTx(id){const t=TB[id];if(!t)return'';const a=AC[t.acct]||{n:'Account'
     h+=`<div class="card inset"><h4>Split this charge</h4>${TMP.split.map((x,i)=>`<div class="irule"><input type="number" inputmode="decimal" step="0.01" data-i="splitamt" data-k="${i}" value="${esc(x.amt)}" aria-label="Amount"><select data-c="splitcat" data-k="${i}" aria-label="Category"><option value="">Pick category</option>${catOpts(x.cat)}</select><button class="ib" data-a="rmsplit" data-v="${i}" aria-label="Remove line"${TMP.split.length>2?'':' disabled'}>✕</button></div>`).join('')}
 <button class="link" data-a="addsplit">+ Add line</button><div class="ts" id="splitleft">${money(tot-used)} left to assign of ${money(tot)}</div><div class="err" id="splerr"></div><div class="btns"><button class="btn" data-a="savesplit">Save split</button><button class="btn sec" data-a="cancelsplit">Cancel</button></div></div>`}
   else if(t.split)h+=`<div class="card inset"><h4>Split</h4>${t.lines.map(l=>`<div class="irow"><span class="tm">${esc(CATS[l.cat].n)}</span><span class="ta">${money(Math.abs(l.amt))}</span></div>`).join('')}<div class="btns"><button class="btn sec" data-a="split">Edit split</button><button class="link" data-a="unsplit">Remove split</button></div></div>`;
-  h+=`<label class="field"><span>Category</span><select data-c="txcat">${t.cat==='uncat'?'<option value="" selected>Needs sorting</option>':''}${catOpts(t.cat)}</select></label>
+  h+=`<label class="field"><span>Category</span><select data-c="txcat">${t.cat==='uncat'?'<option value="" selected>Uncategorized</option>':''}${catOpts(t.cat)}</select></label>
 <div class="field"><span>Tags</span><div class="chips">${t.tags.map(x=>`<button class="chip" data-a="rmtag" data-v="${esc(x)}" aria-label="Remove tag ${esc(x)}">${esc(x)} ✕</button>`).join('')}</div><div class="vrow"><input id="newtag" placeholder="Add a tag" aria-label="New tag"><button class="btn sec" data-a="addtag">Add</button></div></div>
 <label class="field"><span>Note</span><textarea data-c="txnote" placeholder="What was this for?">${esc(t.note)}</textarea></label>
 <label class="toggle"><input type="checkbox" data-c="txexcl"${t.exclude?' checked':''}> Hide from spending totals</label>
@@ -617,7 +615,6 @@ function shFilters(){const f=S.f,chipA=(k,v,l,on)=>`<button class="chip${on?' on
 <div class="field"><span>Accounts</span><div class="chips">${ACCTS.map(a=>chipT('accts',a.id,a.s+(a.m?' ••'+a.m:''),f.accts.includes(a.id))).join('')}</div></div>
 ${TAGS.length?`<div class="field"><span>Tags</span><div class="chips">${TAGS.map(x=>chipT('tags',x,x,f.tags.includes(x))).join('')}</div></div>`:''}
 <div class="field"><span>Amount</span><div class="row2"><label>At least<input type="number" inputmode="decimal" data-c="fmin" value="${esc(f.min)}" placeholder="$0"></label><label>At most<input type="number" inputmode="decimal" data-c="fmax" value="${esc(f.max)}" placeholder="Any"></label></div></div>
-<label class="toggle"><input type="checkbox" data-c="fbool" data-k="review"${f.review?' checked':''}> Only needs sorting</label>
 <label class="toggle"><input type="checkbox" data-c="fbool" data-k="amazon"${f.amazon?' checked':''}> Only Amazon</label>
 <label class="toggle"><input type="checkbox" data-c="fbool" data-k="split"${f.split?' checked':''}> Only split charges</label>
 <div class="btns"><button class="btn" data-a="close">Show ${filtered().length.toLocaleString()} transactions</button><button class="btn sec" data-a="clearf">Clear all</button></div>`}
