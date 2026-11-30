@@ -8,6 +8,9 @@
 <meta name="theme-color" content="#0a2a6e">
 <meta name="robots" content="noindex">
 <title>Faux Pilot</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -242,6 +245,10 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .sw.pick:not(.on){background:conic-gradient(#e5483b,#f28c28,#e7b42c,#2bb673,#36c2c2,#2f79dc,#a35de0,#e93fb3,#e5483b)}
 .sw.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
 .sw.pick span{pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.card.alert{border:1px solid color-mix(in srgb,#e5483b 55%,transparent);background:linear-gradient(160deg,color-mix(in srgb,#e5483b 16%,var(--card)),var(--card) 70%);margin-bottom:14px}
+.alhead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start}.alhead b{font-size:17px}
+.pill.okp{background:color-mix(in srgb,#2bb673 22%,transparent);color:light-dark(#137a49,#8fe0b8)}
+.pushbox{margin:16px 0;padding:14px;border-radius:14px;background:color-mix(in srgb,#58aef0 10%,transparent);border:1px solid var(--line)}.pushbox>b{font-size:16px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -284,7 +291,7 @@ const TODAY=new Date();TODAY.setHours(0,0,0,0);
 
 /* ---------- data ---------- */
 let sb=null,USER=null;
-let PROF={birthday:null,prefs:{}},HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
+let ALERTS=[],PROF={birthday:null,prefs:{}},HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
 let T=[],TB={},AGG={},REC=[],TAGS=[],MONTHS=[],HAB={},FIRSTINC=null;
 const KINDN={checking:'Checking',savings:'Savings',credit:'Credit card',loan:'Loan',investment:'Investment',retirement:'Retirement',crypto:'Crypto',property:'Property',other:'Other'};
 const isSpend=c=>!CATS[c].g;
@@ -294,9 +301,9 @@ const q=async p=>{const{data,error}=await p;if(error)throw error;return data};
 async function all(table,sel,orders){let out=[];for(let from=0;;from+=1000){let p=sb.from(table).select(sel||'*');for(const[c,asc]of orders||[])p=p.order(c,{ascending:asc});const d=await q(p.range(from,from+999));out=out.concat(d);if(d.length<1000)break}return out}
 const setAccts=accts=>{ACCTS=accts.map(a=>({id:a.id,n:a.name,s:String(a.name).replace(/\s*\.{2,}\s*\d+$/,'').trim()||a.name,m:a.mask||'',t:a.kind,o:a.shared?'joint':'mine',closed:a.closed,bal:a.balance_current==null?null:+a.balance_current,avail:a.balance_available==null?null:+a.balance_available,item:a.plaid_item_id,linked:!!a.plaid_account_id,inst:a.institution||'',manual:!!a.manual,sub:a.subtype||'',upd:a.balance_updated||null}));AC=Object.fromEntries(ACCTS.map(a=>[a.id,a]))};
 async function loadAll(){
-  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist,prof]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
-    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[])]);
-  CONNS=conns;HOLD=holds;HIST=hist;PROF=prof[0]?{birthday:prof[0].birthday,prefs:prof[0].prefs||{}}:{birthday:null,prefs:{}};applyPrefs();
+  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist,prof,alerts]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
+    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[]),all('money_alerts','*',[['created_at',true]]).catch(()=>[])]);
+  CONNS=conns;HOLD=holds;HIST=hist;ALERTS=alerts;PROF=prof[0]?{birthday:prof[0].birthday,prefs:prof[0].prefs||{}}:{birthday:null,prefs:{}};applyPrefs();
   PG=groups.map(g=>[g.id,g.name,g.color||'#8892a6',g.icon||'']);
   CATS={};cats.forEach(c=>{CATS[c.id]={n:c.name,c:c.color||'#8892a6',p:c.group_id||'none',g:c.kind==='spend'?undefined:c.kind,i:c.icon||''}});
   CATS.uncat={n:'Uncategorized',c:'#9aa3b5',p:'sys',i:'❓'};
@@ -366,7 +373,7 @@ function ruleText(r){const a=[];if(r.act.cat&&CATS[r.act.cat])a.push(CATS[r.act.
 const localPatch=(ids,patch)=>{const s=new Set(ids);for(const r of ROWS)if(s.has(r.id))Object.assign(r,patch)};
 async function dbUpdateTx(ids,patch){for(let i=0;i<ids.length;i+=150)await q(sb.from('money_transactions').update(patch).in('id',ids.slice(i,i+150)))}
 async function saveTx(id,patch){localPatch([id],patch);recalc();try{await dbUpdateTx([id],patch)}catch(e){fail(e);await reload()}}
-async function reload(){try{await loadAll();render();refreshSheet()}catch(e){fail(e)}}
+async function reload(){try{await loadAll();render();refreshSheet();syncAlerts()}catch(e){fail(e)}}
 async function applyRule(r,incl){
   const m=T.filter(t=>(incl||!t.manual)&&!t.split&&ruleOK(r,t)),a=r.act;let n=0;
   if(a.cat){const ids=m.filter(t=>t.cat!==a.cat).map(t=>t.id);if(ids.length){await dbUpdateTx(ids,{category_id:a.cat,manual_category:false});localPatch(ids,{category_id:a.cat,manual_category:false});n=ids.length}}
@@ -480,7 +487,7 @@ function vDash(){
   D.pace={cc,dim,day,tb,under};
   const sug=untracked().slice(0,2),recs=recData().filter(r=>r.active&&r.dueNow&&!r.paid).slice(0,5);
   const bitems=items.map(i=>({...i,b:budOf(i),s:spentOf(i,k)})).filter(i=>i.b).sort((a,b)=>b.s/b.b-a.s/a.b);
-  return`<section class="card hero"><div style="text-align:center">${tb?`<div class="mid">${money(Math.abs(left),false)} ${left>=0?'left':'over'}</div><div class="sub">out of ${money(tb,false)} budgeted</div>`:`<div class="mid">${money(spent,false)} spent</div><div class="sub">in ${MNL[TODAY.getMonth()]} · set budgets on the Categories page</div>`}</div>
+  return`${alertCards()}<section class="card hero"><div style="text-align:center">${tb?`<div class="mid">${money(Math.abs(left),false)} ${left>=0?'left':'over'}</div><div class="sub">out of ${money(tb,false)} budgeted</div>`:`<div class="mid">${money(spent,false)} spent</div><div class="sub">in ${MNL[TODAY.getMonth()]} · set budgets on the Categories page</div>`}</div>
 <div class="fig sm" style="margin-top:8px"><svg data-chart="pace" role="img" aria-label="Spending so far this month against your budget pace"></svg></div></section>
 <div class="grid two" style="margin-top:14px">
 ${sug.length?`<section class="card"><h2>Suggestions</h2>${sug.map(r=>`<div class="sug">${mbadge(r.cat,CATS[r.cat]?.c||'#2f79dc','lg')}<div><b>Track ${esc(r.m)}</b><div class="ts wrap2">Looks like a monthly bill, about ${money(r.avg)}. Add it to Recurrings?</div></div><div class="btns" style="grid-column:1/-1;margin-top:6px"><button class="btn sec" data-a="dismiss" data-v="${esc(r.m)}">Dismiss</button><button class="btn" data-a="track" data-v="${esc(r.m)}">Track</button></div></div>`).join('')}</section>`:''}
@@ -570,7 +577,7 @@ Object.assign(CICON,{
   'g:req':P_('M9 2h6v4H9zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4'),
   'g:in':P_('M12 3v12M7 10l5 5 5-5M5 21h14'),
   'g:sys':CICON.transfer});
-Object.assign(CICON,{'k:investment':P_('M3 17l6-6 4 4 8-8M15 7h6v6'),'k:retirement':P_('M3 18h18M6 18a6 6 0 0 1 12 0M12 7V4M5.6 10.6 3.8 8.8M18.4 10.6l1.8-1.8M8 21h8'),'k:crypto':C_(12,12,9)+P_('M9.5 7.5h3.8a2.2 2.2 0 0 1 0 4.5H9.5zM9.5 12h4.3a2.2 2.2 0 0 1 0 4.5H9.5zM9.5 7.5v9M11 6v1.5M11 16.5V18M13.5 6v1.5M13.5 16.5V18')});
+Object.assign(CICON,{'k:credit':P_('M3 6h18v12H3zM3 10h18M7 15h4'),'k:investment':P_('M3 17l6-6 4 4 8-8M15 7h6v6'),'k:retirement':P_('M3 18h18M6 18a6 6 0 0 1 12 0M12 7V4M5.6 10.6 3.8 8.8M18.4 10.6l1.8-1.8M8 21h8'),'k:crypto':C_(12,12,9)+P_('M9.5 7.5h3.8a2.2 2.2 0 0 1 0 4.5H9.5zM9.5 12h4.3a2.2 2.2 0 0 1 0 4.5H9.5zM9.5 7.5v9M11 6v1.5M11 16.5V18M13.5 6v1.5M13.5 16.5V18')});
 const ico=k=>CICON[k]?`<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">${CICON[k]}</svg>`:'';
 const mbadge=(k,c,cls='')=>`<span class="mb ${cls}" style="--c:${c}">${ico(k)||esc(String(k).replace('g:','').slice(0,1).toUpperCase())}</span>`;
 const catIcon=c=>CICON[c]?`<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">${CICON[c]}</svg>`:esc((CATS[c]?.n||'?').slice(0,1).toUpperCase());
@@ -641,7 +648,7 @@ function vCF(){const n=Math.min(S.cf,MONTHS.length),ks=MONTHS.slice(-n),pks=MONT
 <section class="card"><div class="ch"><h2>Where it went</h2><div class="chips"><button class="chip${S.cfby==='grp'?' on':''}" data-a="cfby" data-v="grp">Groups</button><button class="chip${S.cfby==='cat'?' on':''}" data-a="cfby" data-v="cat">Categories</button></div></div><p class="note">${full?'Change compares with the '+n+' months before.':'Not enough history for a comparison.'}</p>
 ${S.cfby==='grp'?gRows.map(([g,v])=>{const col=PGN[g]?.[2]||'#8892a6';return`<button class="click brow" data-a="cfgrp" data-v="${esc(g)}"><span class="tm"><span class="dot" style="--c:${col}"></span>${esc(PGN[g]?.[1]||g)}</span><span class="ta">${money(v,false)}${chg(v,gp[g])}</span>${bar(col,v/gmax*100)}<span class="ts wrap2" style="grid-column:1/-1">${rows.filter(([c])=>CATS[c].p===g).map(([c,x])=>esc(CATS[c].n)+' '+money(x,false)).join(' · ')}</span></button>`}).join(''):rows.map(([c,v])=>`<button class="click brow" data-a="cfcat" data-v="${esc(c)}"><span class="tm"><span class="dot" style="--c:${CATS[c].c}"></span>${esc(CATS[c].n)}</span><span class="ta">${money(v,false)}${chg(v,pcat[c])}</span>${bar(CATS[c].c,v/max*100)}</button>`).join('')}</section>
 <section class="card"><h2>Money in by source</h2>${srcs.map(([m,v])=>`<div class="arow"><span class="tm">${esc(m)}</span><span class="ts">${I?Math.round(v/I*100):0}%</span><span class="ta pos">${money(v,false)}</span></div>`).join('')||'<p class="note">No income in this period.</p>'}
-<h4 style="margin-top:18px">Monthly averages</h4><div class="arow"><span class="tm">Money in</span><span></span><span class="ta">${money(I/n,false)}</span></div><div class="arow"><span class="tm">Spent</span><span></span><span class="ta">${money(Sp/n,false)}</span></div><div class="arow"><span class="tm">Net</span><span></span><span class="ta">${money(N/n,false)}</span></div></section></div>`}
+<h4 style="margin-top:18px">Monthly averages</h4><div class="arow"><span class="tm">Money in</span><span></span><span class="ta">${money(I/n,false)}</span></div><div class="arow"><span class="tm">Spent</span><span></span><span class="ta">${money(Sp/n,false)}</span></div><div class="arow"><span class="tm">Net</span><span></span><span class="ta">${money(N/n,false)}</span></div></section>${cardSection()}</div>`}
 
 /* ---------- ACCOUNTS ---------- */
 function vAcct(){const st={};for(const t of T){const s=st[t.acct]||(st[t.acct]={n:0,first:t.date,last:t.date});s.n++;if(t.date<s.first)s.first=t.date;if(t.date>s.last)s.last=t.date}
@@ -664,7 +671,7 @@ function vImport(){return`<section class="card"><h2>Bring in history</h2><p>In C
 
 /* ---------- INVESTMENTS + NET WORTH ---------- */
 const INVK=['investment','retirement','crypto'],isInv=a=>INVK.includes(a.t),owedK=a=>a&&(a.t==='credit'||a.t==='loan'),sgn=(a,v)=>owedK(a)?-v:+v,signBal=a=>a.bal==null?0:sgn(a,a.bal);
-const KCOL={investment:'#1fa39a',retirement:'#9b59d0',crypto:'#f2a33a',checking:'#2f79dc',savings:'#3aa0e8',credit:'#e2352b',loan:'#b0413e',property:'#8b6b4a',other:'#7d8aa6'};
+const KCOL={investment:'#1fa39a',retirement:'#9b59d0',crypto:'#f2a33a',checking:'#2f79dc',savings:'#3aa0e8',credit:'#5d7bb5',loan:'#b0413e',property:'#8b6b4a',other:'#7d8aa6'};
 const ATYPE={equity:['Stocks','#3a7be0'],etf:['ETFs','#58aef0'],'mutual fund':['Funds','#9b59d0'],cryptocurrency:['Crypto','#f2a33a'],cash:['Cash','#7fc8a9'],'fixed income':['Bonds','#c2418c'],derivative:['Options','#e2352b'],other:['Other','#8892a6']};
 const IRANGES=[['1m','1M',30],['3m','3M',91],['1y','1Y',365],['all','All',1e5]];
 // Daily totals for a set of accounts: each account keeps its last known balance until it changes.
@@ -716,6 +723,49 @@ function shManAcct(id){const a=id&&id!=='new'?AC[id]:null;
 <label class="field"><span>${a&&owedK(a)?'Amount owed':'Balance today'}</span><input id="ma_bal" type="number" inputmode="decimal" step="0.01" value="${a&&a.bal!=null?esc(a.bal):''}" placeholder="0.00"></label><div class="err" id="maerr"></div>
 <div class="btns"><button class="btn" data-a="savemanacct" data-v="${a?a.id:'new'}">Save</button>${a?`<button class="btn sec" data-a="delmanacct" data-v="${a.id}">Delete account</button>`:''}<button class="btn sec" data-a="close">Cancel</button></div>`}
 
+/* ---------- CARD CHECK + ALERTS ---------- */
+// Charges are matched to payments one month later, since a bill is paid after the statement closes.
+const mBack=n=>{const d=new Date(TODAY.getFullYear(),TODAY.getMonth()-n,1);return mk(ds(d))};
+function cardCheck(){const cards=ACCTS.filter(a=>a.t==='credit'&&!a.closed);if(!cards.length)return null;
+  const W={charged:[mBack(4),mBack(3),mBack(2)],paid:[mBack(3),mBack(2),mBack(1)]},per={};cards.forEach(a=>per[a.id]={a,charged:0,paid:0});
+  for(const t of T){const p=per[t.acct];if(!p)continue;const m=mk(t.date),pay=t.kind==='transfer'||t.cat==='transfer';if(!pay&&W.charged.includes(m))p.charged-=t.amt;if(pay&&t.amt>0&&W.paid.includes(m))p.paid+=t.amt}
+  const list=Object.values(per).filter(p=>p.charged||p.paid),charged=list.reduce((x,p)=>x+p.charged,0),paid=list.reduce((x,p)=>x+p.paid,0),gap=charged-paid;
+  // A card is "building" when noticeably more was charged than paid: over $100 and over 15% of its charges.
+  const L=k=>MN[+k.slice(5)-1],m=v=>'$'+Math.round(v).toLocaleString('en-US');list.forEach(p=>{p.gap=p.charged-p.paid;p.bad=p.charged>0&&p.gap>Math.max(100,p.charged*.15)});
+  const bad=list.filter(p=>p.bad),warn=bad.length>0,bc=bad.reduce((x,p)=>x+p.charged,0),bp=bad.reduce((x,p)=>x+p.paid,0);
+  return{W,list,charged,paid,gap,warn,label:`${L(W.charged[0])}–${L(W.charged[2])}`,plabel:`${L(W.paid[0])}–${L(W.paid[2])}`,
+    alert:warn?{key:'cards:'+mBack(1),title:'Card balance is building',body:`${bad.map(p=>p.a.s).join(' and ')}: ${m(bc)} charged ${L(W.charged[0])}–${L(W.charged[2])}, but only ${m(bp)} paid ${L(W.paid[0])}–${L(W.paid[2])}. About ${m(bc-bp)} carried over.`}:null}}
+const openAlerts=()=>ALERTS.filter(a=>!a.dismissed_at);
+function badge(){const n=openAlerts().length;try{if(n&&navigator.setAppBadge)navigator.setAppBadge(n).catch(()=>{});else if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{})}catch(e){}}
+async function syncAlerts(){try{const c=cardCheck();if(c?.alert&&!ALERTS.some(a=>a.key===c.alert.key)){const row={owner:USER.id,...c.alert,notified_at:new Date().toISOString()};
+    const d=await q(sb.from('money_alerts').upsert(row,{onConflict:'owner,key',ignoreDuplicates:true}).select());ALERTS.push(d?.[0]||row);render()}}catch(e){console.warn(e)}badge()}
+function alertCards(){return openAlerts().map(a=>`<section class="card alert"><div class="alhead">${mbadge('fees','#e5483b')}<div><b>${esc(a.title)}</b><div class="ts wrap2">${esc(a.body||'')}</div></div></div>
+<div class="btns"><button class="btn sec" data-a="go" data-v="cf">See your cards</button><button class="btn" data-a="dismissalert" data-v="${a.id}">Got it</button></div></section>`).join('')}
+function cardSection(){const c=cardCheck();if(!c||!c.list.length)return'';
+  return`<section class="card span"><div class="ch"><h2>Credit cards</h2><span class="pill ${c.warn?'warn':'okp'}">${c.warn?'Balance building':'Paid off'}</span></div>
+<p class="note">Charged ${c.label}, paid ${c.plabel}. Payments are matched a month later because a bill is paid after the statement closes.</p>
+${c.list.map(p=>{const g=p.gap,bad=p.bad;return`<div class="arow"><span class="tm rowi">${kbadge('credit')}<span>${esc(p.a.s)}<span class="ts" style="display:block">${money(p.charged,false)} charged · ${money(p.paid,false)} paid</span></span></span><span></span><span class="ta ${bad?'neg':''}">${bad?'+'+money(g,false):'✓'}</span></div>`}).join('')}
+<div class="arow tot"><span class="tm">${c.gap>0?'Carried over':'Paid down extra'}</span><span></span><span class="ta ${c.warn?'neg':''}">${money(Math.abs(c.gap),false)}</span></div>
+${c.warn?'<p class="note">More went on a card than got paid off, so its balance is growing. Interest usually starts on whatever isn’t paid in full.</p>':'<p class="note">Your cards are getting paid off each month.</p>'}</section>`}
+
+/* ---------- HOME SCREEN APP ---------- */
+const standalone=()=>!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches);
+let PUSH={on:false,key:null,busy:false};
+const u8=b=>{const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function pushInit(){if(!('serviceWorker' in navigator)||location.protocol!=='https:')return;try{const reg=await navigator.serviceWorker.register('sw.js');
+  if(standalone()&&'PushManager' in window){const sub=await reg.pushManager.getSubscription();PUSH.on=!!sub&&Notification.permission==='granted';if(!PUSH.key)plaidCall({action:'push_key'}).then(r=>PUSH.key=r.key).catch(()=>{})}}catch(e){console.warn(e)}}
+async function pushOn(){if(PUSH.busy)return;PUSH.busy=true;const done=m=>{PUSH.busy=false;if(m)toast(m);render()};
+  try{const perm=await Notification.requestPermission();if(perm!=='granted')return done('Notifications are off. Turn them on in iPhone Settings → Notifications → Faux Pilot.');
+    const reg=await navigator.serviceWorker.ready;if(!PUSH.key)PUSH.key=(await plaidCall({action:'push_key'})).key;
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(PUSH.key)}),j=sub.toJSON();
+    await q(sb.from('money_push_subs').upsert({endpoint:j.endpoint,owner:USER.id,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'}));PUSH.on=true;badge();done('Alerts are on')}catch(e){done('Couldn’t turn on alerts: '+(e.message||e))}}
+async function pushOff(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){await q(sb.from('money_push_subs').delete().eq('endpoint',sub.endpoint));await sub.unsubscribe()}PUSH.on=false;render();toast('Alerts are off')}catch(e){fail(e)}}
+function pushBlock(){const sa=standalone(),sup='serviceWorker' in navigator&&'PushManager' in window;
+  return`<div class="pushbox"><b>Home screen alerts</b>${!sa?`<p class="note">Add Faux Pilot to your Home Screen first: in Safari tap the Share button, then <b>Add to Home Screen</b>. Open it from that icon, sign in, and turn alerts on here. You’ll get a notification and a red badge on the icon when something needs a look, like a card balance building.</p>`:
+  !sup?'<p class="note">This phone doesn’t support alerts for home screen apps. It needs iOS 16.4 or newer.</p>':
+  PUSH.on?`<p class="note">On. You’ll get a notification and a badge on the icon when something needs a look.</p><div class="btns"><button class="btn sec" data-a="pushtest">Send a test</button><button class="btn sec" data-a="pushoff">Turn off</button></div>`:
+  `<p class="note">Get a notification and a red badge on the app icon when something needs a look, like a card balance building.</p><div class="btns"><button class="btn" data-a="pushon">Turn on alerts</button></div>`}</div>`}
+
 /* ---------- SETTINGS ---------- */
 const pref=(k,d)=>PROF.prefs[k]??d;
 let firstPrefs=true;
@@ -738,7 +788,7 @@ function vSettings(){const open=S.set,age=ageNow(),ra=pref('retire_age',null);
     acct:vAcct,rules:vRules,imp:vImport,
     app:()=>`<section class="card"><label class="field"><span>When the app opens, show</span><select data-c="pref" data-k="start">${opts(STARTS,pref('start','last'))}</select></label>
 <label class="tog"><input type="checkbox" data-c="prefb" data-k="blur"${pref('blur',false)?' checked':''}><span><b>Blur dollar amounts</b><span class="ts" style="display:block">For using the app around other people. Tap the Faux Pilot name at the top to peek.</span></span></label>
-<div class="btns"><button class="btn sec" data-a="backup">Download a backup (CSV)</button></div><p class="note">A spreadsheet of every transaction with its category, account, tags and notes.</p></section>`};
+${pushBlock()}<div class="btns"><button class="btn sec" data-a="backup">Download a backup (CSV)</button></div><p class="note">A spreadsheet of every transaction with its category, account, tags and notes.</p></section>`};
   return rows.map(([k,n,sub,ic,col])=>`<button class="setrow${open===k?' on':''}" data-a="setsec" data-v="${k}" aria-expanded="${open===k}">${mbadge(ic,col)}<span class="tmid"><span class="tm">${n}</span><span class="ts">${esc(sub)}</span></span><span class="chev" aria-hidden="true">›</span></button>${open===k?`<div class="setbody">${body[k]()}</div>`:''}`).join('')+
   `<div class="btns" style="margin-top:18px"><button class="btn sec" data-a="signout">Sign out</button></div><p class="ts">Signed in as ${esc(USER?.email||'')}</p>`}
 function ageOpts(sel,minAge){const lo=Math.max(30,Math.ceil(minAge||ageNow()||30));let h=sel==null?'<option value="">Pick an age</option>':'';for(let a=lo;a<=80;a++)h+=`<option value="${a}"${+sel===a?' selected':''}>${a}</option>`;return h}
@@ -925,7 +975,7 @@ const afterF=()=>{S.view=null;S.showN=120;render();refreshSheet()};
 const goTx=f=>{S.f={...F0(),...f};S.q='';S.view=null;S.showN=120;closeSheet();render();go('tx');$('#pg-tx').scrollTop=0};
 function showLogin(msg){USER=null;closeSheet();$('#pager').hidden=true;$('#pills').hidden=true;$('#main').hidden=false;$('#main').innerHTML=`<section class="card" style="max-width:460px;margin:0 auto"><h2>Sign in</h2><p class="note">Use your Supabase login for this project. Your money data is locked to your account.</p>
 <form id="lf"><label class="field"><span>Email</span><input id="le" type="email" autocomplete="username" required></label><label class="field"><span>Password</span><input id="lp" type="password" autocomplete="current-password" required></label><div class="err" id="lerr">${esc(msg||'')}</div><div class="btns"><button class="btn" type="submit">Sign in</button></div></form></section>`}
-async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
+async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render();syncAlerts();pushInit()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
 async function moveRule(id,d){const i=RULES.findIndex(r=>r.id===id),j=i+d;if(i<0||j<0||j>=RULES.length)return;[RULES[i],RULES[j]]=[RULES[j],RULES[i]];RULES.forEach((r,k)=>r.priority=(k+1)*10);render();
   try{await Promise.all([RULES[i],RULES[j]].map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))));if(RULES.some((r,k)=>k!==i&&k!==j))await Promise.all(RULES.filter((r,k)=>k!==i&&k!==j).map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))))}catch(e){fail(e)}}
 const ACT={
@@ -947,7 +997,9 @@ const ACT={
   tx:v=>{TMP={};openSheet('tx',v)},
   setcolor:v=>{const i=v.lastIndexOf('|');setColor(v.slice(0,i),v.slice(i+1))},
   ir:v=>{S.ir=v;store.set('ir',v);render()},
-  setsec:v=>{S.set=S.set===v?null:v;render()},grow:v=>{setPref('grow',v);render()},backup:()=>backupCSV(),hall:()=>{S.hall=!S.hall;render()},
+  setsec:v=>{S.set=S.set===v?null:v;render()},
+  pushon:()=>pushOn(),pushoff:()=>pushOff(),pushtest:async(v,b)=>{b.textContent='Sending…';try{const r=await plaidCall({action:'push_test'});toast(r.sent?'Test sent':'No phone signed up for alerts yet')}catch(e){toast('Couldn’t send: '+e.message)}b.textContent='Send a test'},
+  dismissalert:async id=>{const a=ALERTS.find(x=>x.id===id);if(!a)return;a.dismissed_at=new Date().toISOString();render();badge();try{await q(sb.from('money_alerts').update({dismissed_at:a.dismissed_at}).eq('id',id))}catch(e){fail(e)}},grow:v=>{setPref('grow',v);render()},backup:()=>backupCSV(),hall:()=>{S.hall=!S.hall;render()},
   invacct:v=>openSheet('invacct',v),manacct:v=>openSheet('manacct',v),
   savemanacct:async v=>{const name=$('#ma_name').value.trim(),kind=$('#ma_kind').value,inst=$('#ma_inst').value.trim(),bv=$('#ma_bal').value;
     if(!name){$('#maerr').textContent='Give it a name.';$('#ma_name').focus();return}if(bv===''||isNaN(+bv)){$('#maerr').textContent='Enter the balance.';$('#ma_bal').focus();return}

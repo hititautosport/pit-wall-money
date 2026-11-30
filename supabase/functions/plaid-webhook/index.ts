@@ -1,6 +1,7 @@
 // Plaid calls this when new transactions are ready; the daily schedule calls it too.
 // It never trusts data in the request: it only uses the item id to run a normal sync with the stored token.
 import { admin, markError, PLAID_ENV, syncItem } from "../_shared/money.ts";
+import { runAllAlerts } from "../_shared/alerts.ts";
 
 const ok = () => new Response("ok");
 
@@ -12,7 +13,10 @@ Deno.serve(async (req) => {
     if (!k || body.key !== k.value) return new Response("no", { status: 401 });
     const { data: items } = await admin.from("money_plaid_items").select("item_id").eq("env", PLAID_ENV);
     // @ts-ignore EdgeRuntime is provided by Supabase
-    EdgeRuntime.waitUntil((async () => { for (const it of items || []) { try { await syncItem(it.item_id); } catch (e) { await markError(it.item_id, e); } } })());
+    EdgeRuntime.waitUntil((async () => {
+      for (const it of items || []) { try { await syncItem(it.item_id); } catch (e) { await markError(it.item_id, e); } }
+      await runAllAlerts(); // card payoff check, then a home screen alert if something new turned up
+    })());
     return ok();
   }
 

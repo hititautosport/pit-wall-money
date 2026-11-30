@@ -1,6 +1,7 @@
-// Called by the app (signed in). Actions: ping, link, exchange, sync, remove.
+// Called by the app (signed in). Actions: ping, link, exchange, sync, remove, push_key, push_test.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { admin, linkAccounts, markError, plaid, PLAID_ENV, syncItem, WEBHOOK_URL } from "../_shared/money.ts";
+import { pushTo, vapidPublic } from "../_shared/alerts.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -56,6 +57,13 @@ Deno.serve(async (req) => {
         try { out[it.item_id] = await syncItem(it.item_id); } catch (e) { await markError(it.item_id, e); out[it.item_id] = { error: (e as Error).message }; }
       }
       return json({ ok: true, results: out });
+    }
+
+    // home screen alerts
+    if (body.action === "push_key") return json({ key: await vapidPublic() });
+    if (body.action === "push_test") {
+      const sent = await pushTo(user.id, { title: "Faux Pilot alerts are on", body: "You'll get a heads-up here when something needs a look.", badge: 1 });
+      return json({ ok: true, sent });
     }
 
     if (body.action === "remove") {
