@@ -809,7 +809,9 @@ function vSettings(){const open=S.set,age=ageNow(),ra=pref('retire_age',null);
     ['app','App',`Opens to ${STARTS[pref('start','last')].replace('Last page I used','last page')}${pref('blur',false)?' · amounts blurred':''}`,'subs','#7d8aa6'],
     ['imp','Import from Copilot','Bring in old transactions','g:in','#c99a1e']];
   const body={you:()=>`<section class="card"><label class="field"><span>Birthday</span><input type="date" data-c="bday" value="${esc(PROF.birthday||'')}" max="${ds(TODAY)}"></label>
-<label class="field"><span>Plan to retire at</span><select data-c="pref" data-k="retire_age">${ageOpts(ra)}</select></label><p class="note">Only used for the Retirement page. ${age?'You’re '+Math.floor(age)+'.':''}</p></section>`,
+<label class="field"><span>Plan to retire at</span><select data-c="pref" data-k="retire_age">${ageOpts(ra)}</select></label><p class="note">Only used for the Retirement page. ${age?'You’re '+Math.floor(age)+'.':''}</p>
+<label class="field"><span>Sign-in email</span><input id="newemail" type="email" autocomplete="email" value="${esc(USER?.email||'')}"></label>
+<div class="btns"><button class="btn sec" data-a="chgemail">Change email</button></div><p class="note">Your money stays with your account, not the email, so nothing is lost. Supabase emails a confirm link to both the old and new address; the change happens once both are clicked.</p></section>`,
     acct:vAcct,rules:vRules,imp:vImport,
     app:()=>`<section class="card"><label class="field"><span>When the app opens, show</span><select data-c="pref" data-k="start">${opts(STARTS,pref('start','last'))}</select></label>
 <label class="tog"><input type="checkbox" data-c="prefb" data-k="blur"${pref('blur',false)?' checked':''}><span><b>Blur dollar amounts</b><span class="ts" style="display:block">For using the app around other people. Tap the Faux Pilot name at the top to peek.</span></span></label>
@@ -1023,6 +1025,9 @@ const ACT={
   setcolor:v=>{const i=v.lastIndexOf('|');setColor(v.slice(0,i),v.slice(i+1))},
   ir:v=>{S.ir=v;store.set('ir',v);render()},
   setsec:v=>{S.set=S.set===v?null:v;render()},
+  chgemail:async(v,b)=>{const e=$('#newemail').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){toast('Enter a full email address');return}if(e.toLowerCase()===(USER?.email||'').toLowerCase()){toast('That’s already your sign-in email');return}
+    b.textContent='Sending…';const{error}=await sb.auth.updateUser({email:e},{emailRedirectTo:location.origin+location.pathname});b.textContent='Change email';
+    if(error)toast('Couldn’t change it: '+error.message);else toast('Check both inboxes and click the confirm links')},
   pushon:()=>pushOn(),pushoff:()=>pushOff(),pushtest:async(v,b)=>{b.textContent='Sending…';try{const r=await plaidCall({action:'push_test'});toast(r.sent?'Test sent':'No phone signed up for alerts yet')}catch(e){toast('Couldn’t send: '+e.message)}b.textContent='Send a test'},
   dismissalert:async id=>{const a=ALERTS.find(x=>x.id===id);if(!a)return;a.dismissed_at=new Date().toISOString();render();badge();try{await q(sb.from('money_alerts').update({dismissed_at:a.dismissed_at}).eq('id',id))}catch(e){fail(e)}},grow:v=>{setPref('grow',v);render()},backup:()=>backupCSV(),hall:()=>{S.hall=!S.hall;render()},
   invacct:v=>openSheet('invacct',v),manacct:v=>openSheet('manacct',v),
