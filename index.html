@@ -177,6 +177,13 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 @media(max-width:600px){.crow,.chead{grid-template-columns:minmax(0,1.4fr) auto minmax(36px,.8fr) 64px;gap:8px}.cs,.cb{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.tri{transition:none}}
 .badge .ci{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 0 rgba(0,0,0,.25))}.badge.lg .ci{width:28px;height:28px}
+.ci{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mb{width:32px;height:32px;border-radius:10px;display:inline-grid;place-items:center;flex:none;color:#fff;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c) 55%,color-mix(in srgb,var(--c) 70%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.mb .ci{width:19px;height:19px;filter:drop-shadow(0 1px 0 rgba(0,0,0,.25))}
+.mb.lg{width:44px;height:44px;border-radius:12px}.mb.lg .ci{width:24px;height:24px}
+.mb.xl{width:48px;height:48px;border-radius:14px;margin-bottom:4px}.mb.xl .ci{width:26px;height:26px}
+.rowi{display:flex!important;align-items:center;gap:10px}.rowi>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ring .ci{stroke-width:2.2}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -380,14 +387,14 @@ let SH=null,EDIT=null,TMP={};
 /* ---------- budgets: top-level rows like Copilot (groups, plus categories with no group) ---------- */
 const ICON=c=>CATS[c]?.i||'';
 function topItems(){const items=[];for(const[g,gn,gc,gi]of PG){if(g==='sys')continue;const cs=Object.keys(CATS).filter(k=>CATS[k].p===g&&k!=='uncat');if(!cs.length)continue;
-  if(g==='none')cs.forEach(c=>items.push({type:'cat',id:c,key:c,name:CATS[c].n,color:CATS[c].c,icon:ICON(c),cats:[c],income:!!CATS[c].g}));
-  else items.push({type:'grp',id:g,key:'grp:'+g,name:gn,color:gc,icon:gi||'',cats:cs,income:cs.every(c=>CATS[c].g)})}return items}
+  if(g==='none')cs.forEach(c=>items.push({type:'cat',id:c,key:c,name:CATS[c].n,color:CATS[c].c,icon:c,cats:[c],income:!!CATS[c].g}));
+  else items.push({type:'grp',id:g,key:'grp:'+g,name:gn,color:gc,icon:'g:'+g,cats:cs,income:cs.every(c=>CATS[c].g)})}return items}
 const budOf=it=>{if(it.type==='grp'){const gb=BUD['grp:'+it.id];if(gb)return gb.a;const s=it.cats.reduce((a,c)=>a+(BUD[c]?.a||0),0);return s||null}return BUD[it.id]?.a??null};
 const spentOf=(it,k)=>it.cats.reduce((a,c)=>a+(it.income?(AGG[k]?.icats[c]||0):(AGG[k]?.cats[c]||0)),0);
 const catSpent=(c,k)=>CATS[c]?.g==='income'?(AGG[k]?.icats[c]||0):(AGG[k]?.cats[c]||0);
 const pctCol=p=>p>1?'over':p>=.9?'near':'';
-function ring(p,size,icon,cls){const r=size/2-5,c=2*Math.PI*r,len=Math.min(1,Math.max(0,p))*c;
-  return`<svg class="ring ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size/2}" cy="${size/2}" r="${r}" class="rbg"/><circle cx="${size/2}" cy="${size/2}" r="${r}" class="rfg" stroke-dasharray="${len} ${c}" transform="rotate(-90 ${size/2} ${size/2})"/>${icon?`<text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" font-size="${size*.36}">${esc(icon)}</text>`:''}</svg>`}
+function ring(p,size,icon,cls,col){const r=size/2-5,c=2*Math.PI*r,len=Math.min(1,Math.max(0,p))*c,is=size*.42;
+  return`<svg class="ring ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size/2}" cy="${size/2}" r="${r}" class="rbg"/><circle cx="${size/2}" cy="${size/2}" r="${r}" class="rfg" stroke-dasharray="${len} ${c}" transform="rotate(-90 ${size/2} ${size/2})"/>${icon&&CICON[icon]?`<svg x="${(size-is)/2}" y="${(size-is)/2}" width="${is}" height="${is}" viewBox="0 0 24 24" class="ci" style="color:${col?`color-mix(in srgb,${col} 65%,#fff)`:'currentColor'}">${CICON[icon]}</svg>`:''}</svg>`}
 const ord=n=>n+(n%100>=11&&n%100<=13?'th':['th','st','nd','rd'][n%10]||'th');
 
 /* ---------- recurring: Copilot's labels, plus anything you track here ---------- */
@@ -415,10 +422,10 @@ function vDash(){
   return`<section class="card hero"><div style="text-align:center">${tb?`<div class="mid">${money(Math.abs(left),false)} ${left>=0?'left':'over'}</div><div class="sub">out of ${money(tb,false)} budgeted</div>`:`<div class="mid">${money(spent,false)} spent</div><div class="sub">in ${MNL[TODAY.getMonth()]} · set budgets on the Categories page</div>`}</div>
 <div class="fig sm" style="margin-top:8px"><svg data-chart="pace" role="img" aria-label="Spending so far this month against your budget pace"></svg></div></section>
 <div class="grid two" style="margin-top:14px">
-${sug.length?`<section class="card"><h2>Suggestions</h2>${sug.map(r=>`<div class="sug"><span class="sico">${esc(ICON(r.cat)||'🔁')}</span><div><b>Track ${esc(r.m)}</b><div class="ts wrap2">Looks like a monthly bill, about ${money(r.avg)}. Add it to Recurrings?</div></div><div class="btns" style="grid-column:1/-1;margin-top:6px"><button class="btn sec" data-a="dismiss" data-v="${esc(r.m)}">Dismiss</button><button class="btn" data-a="track" data-v="${esc(r.m)}">Track</button></div></div>`).join('')}</section>`:''}
+${sug.length?`<section class="card"><h2>Suggestions</h2>${sug.map(r=>`<div class="sug">${mbadge(r.cat,CATS[r.cat]?.c||'#2f79dc','lg')}<div><b>Track ${esc(r.m)}</b><div class="ts wrap2">Looks like a monthly bill, about ${money(r.avg)}. Add it to Recurrings?</div></div><div class="btns" style="grid-column:1/-1;margin-top:6px"><button class="btn sec" data-a="dismiss" data-v="${esc(r.m)}">Dismiss</button><button class="btn" data-a="track" data-v="${esc(r.m)}">Track</button></div></div>`).join('')}</section>`:''}
 <section class="card span"><div class="ch"><h2>Budgets</h2><button class="link" data-a="go" data-v="cats">Categories ›</button></div>
-${bitems.length?`<div class="rings scroll">${bitems.map(i=>{const p=i.s/i.b,cls=pctCol(p),d=i.b-i.s;return`<button class="rbtn" data-a="itemgo" data-v="${esc(i.key)}">${ring(p,76,i.icon,cls)}<b class="${cls==='over'?'neg':''}">${money(Math.abs(d),Math.abs(d)<100)}</b><span class="ts">${d<0?'over':'left'}</span><span class="ts rname">${esc(i.name)}</span></button>`}).join('')}</div>`:'<p class="note">No budgets yet. Set them on the Categories page.</p>'}</section>
-<section class="card"><h2>Still to pay this month</h2>${recs.map(r=>`<div class="arow"><span class="tm">${esc(ICON(r.cat))} ${esc(r.label)}<span class="ts" style="display:block">Due around the ${ord(r.day)}</span></span><span></span><span class="ta">${money(r.amt)}</span></div>`).join('')||'<p class="note">All your recurring bills are paid for this month.</p>'}</section>
+${bitems.length?`<div class="rings scroll">${bitems.map(i=>{const p=i.s/i.b,cls=pctCol(p),d=i.b-i.s;return`<button class="rbtn" data-a="itemgo" data-v="${esc(i.key)}">${ring(p,76,i.icon,cls,i.color)}<b class="${cls==='over'?'neg':''}">${money(Math.abs(d),Math.abs(d)<100)}</b><span class="ts">${d<0?'over':'left'}</span><span class="ts rname">${esc(i.name)}</span></button>`}).join('')}</div>`:'<p class="note">No budgets yet. Set them on the Categories page.</p>'}</section>
+<section class="card"><h2>Still to pay this month</h2>${recs.map(r=>`<div class="arow"><span class="tm rowi">${mbadge(r.cat,CATS[r.cat]?.c)}<span>${esc(r.label)}<span class="ts" style="display:block">Due around the ${ord(r.day)}</span></span></span><span></span><span class="ta">${money(r.amt)}</span></div>`).join('')||'<p class="note">All your recurring bills are paid for this month.</p>'}</section>
 </div>`}
 
 /* ---------- CATEGORIES ---------- */
@@ -427,9 +434,9 @@ function vCats(){const cur=MONTHS.at(-1),k=S.cm&&MONTHS.includes(S.cm)?S.cm:cur,
   const sp=items.filter(i=>!i.income).sort((a,b)=>b.s-a.s),inc=items.filter(i=>i.income),spent=sp.reduce((a,i)=>a+Math.max(0,i.s),0),tb=sp.reduce((a,i)=>a+(i.b||0),0);
   D.donut=sp.filter(i=>i.s>0).map(i=>({v:i.s,c:i.color}));
   const row=(i,child)=>{const p=i.b?i.s/i.b:null,cls=p==null?'':pctCol(p),open=S.open.has(i.id);
-    return`<div class="crow${child?' child':''}"><button class="cname" ${i.type==='grp'&&!child?`data-a="cexp" data-v="${esc(i.id)}" aria-expanded="${open}"`:`data-a="itemgo" data-v="${esc(i.key)}"`}>${i.type==='grp'&&!child?`<span class="tri${open?' open':''}" style="--c:${i.color}"></span>`:`<span class="dot" style="--c:${i.color};border-radius:50%"></span>`}${i.icon?`<span class="cico">${esc(i.icon)}</span>`:''}<span class="tm">${esc(i.name)}</span></button>
+    return`<div class="crow${child?' child':''}"><button class="cname" ${i.type==='grp'&&!child?`data-a="cexp" data-v="${esc(i.id)}" aria-expanded="${open}"`:`data-a="itemgo" data-v="${esc(i.key)}"`}>${i.type==='grp'&&!child?`<span class="tri${open?' open':''}" style="--c:${i.color}"></span>`:''}${mbadge(i.icon,i.color)}<span class="tm">${esc(i.name)}</span></button>
 <span class="ta cs ${cls==='over'&&!i.income?'neg':i.s<0?'pos':''}">${money(i.s,false)}</span><span class="cbar">${p==null?'':`<i class="${i.income?'':cls}" style="width:${Math.min(100,Math.max(2,p*100))}%"></i>`}</span><button class="cb" data-a="budone" data-v="${esc(i.key)}" aria-label="Budget for ${esc(i.name)}">${i.b?money(i.b,false):'<span class="ts">Set</span>'}</button></div>`};
-  const kids=i=>i.cats.map(c=>({type:'cat',id:c,key:c,name:CATS[c].n,color:CATS[c].c,icon:ICON(c),cats:[c],income:i.income,s:catSpent(c,k),b:BUD[c]?.a??null})).filter(x=>Math.abs(x.s)>.5||x.b).sort((a,b)=>b.s-a.s).map(x=>row(x,true)).join('');
+  const kids=i=>i.cats.map(c=>({type:'cat',id:c,key:c,name:CATS[c].n,color:CATS[c].c,icon:c,cats:[c],income:i.income,s:catSpent(c,k),b:BUD[c]?.a??null})).filter(x=>Math.abs(x.s)>.5||x.b).sort((a,b)=>b.s-a.s).map(x=>row(x,true)).join('');
   return`<section class="card hero"><div class="mnav"><button class="ib" data-a="cm" data-v="${ki-1}" aria-label="Previous month"${ki>0?'':' disabled'}>‹</button><b>${MNL[m-1]} ${y}</b><button class="ib" data-a="cm" data-v="${ki+1}" aria-label="Next month"${k!==cur?'':' disabled'}>›</button></div>
 <div class="drow"><div><div class="mid">${money(spent,false)}</div><div class="sub">spent in ${MN[m-1]}</div></div><div class="donut"><svg data-chart="donut" role="img" aria-label="Spending by category"></svg></div><div style="text-align:right"><div class="mid">${money(tb,false)}</div><div class="sub">total budget</div></div></div></section>
 <section class="card" style="margin-top:14px"><div class="chead"><span></span><span>Spent</span><span></span><span>Budget</span></div>
@@ -440,9 +447,9 @@ ${inc.length?`<div class="chead" style="margin-top:14px"><span>Money in</span><s
 /* ---------- RECURRINGS ---------- */
 function vRec(){const all_=recData(),act=all_.filter(r=>r.active&&r.dueNow),later=all_.filter(r=>r.active&&!r.dueNow),gone=all_.filter(r=>!r.active),paid=act.reduce((a,r)=>a+r.paidAmt,0),left=act.filter(r=>!r.paid).reduce((a,r)=>a+r.amt,0),un=untracked();
   return`<section class="card hero"><div class="drow"><div><div class="mid">${money(left,false)}</div><div class="sub">left to pay</div></div><div class="donut">${ring(paid+left?paid/(paid+left):0,120,'','rec')}</div><div style="text-align:right"><div class="mid">${money(paid,false)}</div><div class="sub">paid so far</div></div></div></section>
-<section class="card" style="margin-top:14px"><h2>This month</h2>${act.length?`<div class="rgrid">${act.map(r=>`<button class="rtile${r.paid?' paid':''}" data-a="recgo" data-v="${esc(r.label)}"><span class="rico">${esc(ICON(r.cat)||'🔁')}</span><b class="tm">${esc(r.label)}</b><span class="ra">${money(r.amt)}</span><span class="ts">${ord(r.day)}</span>${r.paid?'<span class="rchk" aria-label="Paid">✓</span>':''}</button>`).join('')}</div>`:'<p class="note">No recurring bills yet.</p>'}</section>
+<section class="card" style="margin-top:14px"><h2>This month</h2>${act.length?`<div class="rgrid">${act.map(r=>`<button class="rtile${r.paid?' paid':''}" data-a="recgo" data-v="${esc(r.label)}">${mbadge(r.cat,CATS[r.cat]?.c||'#2f79dc','xl')}<b class="tm">${esc(r.label)}</b><span class="ra">${money(r.amt)}</span><span class="ts">${ord(r.day)}</span>${r.paid?'<span class="rchk" aria-label="Paid">✓</span>':''}</button>`).join('')}</div>`:'<p class="note">No recurring bills yet.</p>'}</section>
 ${un.length?`<section class="card" style="margin-top:14px"><h2>Found automatically</h2><p class="note">These charged about the same amount every month but aren't tracked yet.</p>${un.map(r=>`<div class="arow"><span class="tm">${esc(r.m)}<span class="ts" style="display:block">About ${money(r.avg)} · ${esc(CATS[r.cat].n)}</span></span><button class="link" data-a="dismiss" data-v="${esc(r.m)}">Dismiss</button><button class="btn sec" data-a="track" data-v="${esc(r.m)}">Track</button></div>`).join('')}</section>`:''}
-${later.length?`<section class="card" style="margin-top:14px"><h2>Not due this month</h2>${later.map(r=>`<div class="arow"><span class="tm">${esc(ICON(r.cat))} ${esc(r.label)}<span class="ts" style="display:block">Every ${r.months} months · last ${shortD(r.last)}</span></span><span></span><span class="ta">${money(r.amt)}</span></div>`).join('')}</section>`:''}
+${later.length?`<section class="card" style="margin-top:14px"><h2>Not due this month</h2>${later.map(r=>`<div class="arow"><span class="tm rowi">${mbadge(r.cat,CATS[r.cat]?.c)}<span>${esc(r.label)}<span class="ts" style="display:block">Every ${r.months} months · last ${shortD(r.last)}</span></span></span><span></span><span class="ta">${money(r.amt)}</span></div>`).join('')}</section>`:''}
 ${gone.length?`<section class="card" style="margin-top:14px"><h2>Stopped</h2><p class="note">Nothing from these in the last two months.</p>${gone.map(r=>`<div class="arow"><span class="tm">${esc(r.label)}<span class="ts" style="display:block">Last ${shortD(r.last)} · ${money(r.amt)}</span></span><span></span><button class="link" data-a="untrack" data-v="${esc(r.label)}">Stop tracking</button></div>`).join('')}</section>`:''}`}
 
 /* ---------- extra charts ---------- */
@@ -495,6 +502,15 @@ const CICON={
   transfer:P_('M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4'),
   uncat:C_(12,12,10)+P_('M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01')};
 const SPLITICON='<svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M8 3H3v5M12 22v-8.3a4 4 0 0 0-1.2-2.8L3 3M15 9l6-6"/></svg>';
+Object.assign(CICON,{
+  'g:cars':P_('M19 17h2a1 1 0 0 0 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5a1.6 1.6 0 0 0-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4a1 1 0 0 0 1 1h2M9 17h6')+C_(7,17,2)+C_(17,17,2),
+  'g:food':P_('M3 11h18a9 9 0 0 1-18 0zM8 3.5c-.6.8-.6 1.7 0 2.5M12 2.5c-.6.8-.6 1.7 0 2.5M16 3.5c-.6.8-.6 1.7 0 2.5'),
+  'g:out':P_('M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4'),
+  'g:req':P_('M9 2h6v4H9zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4'),
+  'g:in':P_('M12 3v12M7 10l5 5 5-5M5 21h14'),
+  'g:sys':CICON.transfer});
+const ico=k=>CICON[k]?`<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">${CICON[k]}</svg>`:'';
+const mbadge=(k,c,cls='')=>`<span class="mb ${cls}" style="--c:${c}">${ico(k)||esc(String(k).replace('g:','').slice(0,1).toUpperCase())}</span>`;
 const catIcon=c=>CICON[c]?`<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">${CICON[c]}</svg>`:esc((CATS[c]?.n||'?').slice(0,1).toUpperCase());
 
 /* ---------- TRANSACTIONS ---------- */
