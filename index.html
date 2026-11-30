@@ -216,6 +216,25 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .nwrow{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:2px}
 button.ch{border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
 button.arow{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.setrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;margin-top:10px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.setrow:first-child{margin-top:0}.setrow .tmid{display:flex;flex-direction:column;min-width:0}.setrow .tm{font-weight:700}.setrow .ts{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chev{font-size:24px;line-height:1;opacity:.5;transition:transform .2s}.setrow.on .chev{transform:rotate(90deg)}.setrow.on{border-color:#58aef0}
+.setbody{margin-top:10px}.setbody>.grid{margin:0}
+.tog{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;margin:14px 0;cursor:pointer}.tog input{width:22px;height:22px;margin-top:2px;accent-color:#2f79dc}
+.numin{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);min-width:0}
+.numin i{font-style:normal;opacity:.6;font-weight:700}.numin input{width:96px;border:0;background:transparent;color:inherit;font:700 17px inherit;padding:9px 0;text-align:right;outline:none;box-shadow:none}
+.numin:has(input[data-k=m_rate]) i{order:2}
+.arow.tot{border-bottom:0}.arow.tot .tm,.arow.tot .ta{font-weight:800;font-size:18px}
+.calcout{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.calcout>div{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:14px;background:color-mix(in srgb,#58aef0 12%,transparent)}
+.calcout b{font:800 24px 'Barlow Condensed',sans-serif}
+.retsel{white-space:nowrap;display:inline-flex;align-items:center;gap:10px;font-weight:700;margin-bottom:6px}
+.retsel select{font:800 20px 'Barlow Condensed',sans-serif;padding:6px 30px 6px 12px;border-radius:10px;border:0;background:rgba(255,255,255,.95);color:#123f98}
+body.blur:not(.peek) :is(.hero .sub,.ta,.big,.mid,.hv,.calcout b,.rbtn b,.sub b,.numin input,.tile b){filter:blur(9px)}
+body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
+.brand{cursor:pointer}
+.calcout .ts,.tog .ts{white-space:normal;overflow:visible;text-overflow:clip}
+.retsel>span{white-space:nowrap;flex:none;display:inline;width:auto;font-size:18px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -258,7 +277,7 @@ const TODAY=new Date();TODAY.setHours(0,0,0,0);
 
 /* ---------- data ---------- */
 let sb=null,USER=null;
-let HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
+let PROF={birthday:null,prefs:{}},HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
 let T=[],TB={},AGG={},REC=[],TAGS=[],MONTHS=[],HAB={},FIRSTINC=null;
 const KINDN={checking:'Checking',savings:'Savings',credit:'Credit card',loan:'Loan',investment:'Investment',retirement:'Retirement',crypto:'Crypto',property:'Property',other:'Other'};
 const isSpend=c=>!CATS[c].g;
@@ -268,9 +287,9 @@ const q=async p=>{const{data,error}=await p;if(error)throw error;return data};
 async function all(table,sel,orders){let out=[];for(let from=0;;from+=1000){let p=sb.from(table).select(sel||'*');for(const[c,asc]of orders||[])p=p.order(c,{ascending:asc});const d=await q(p.range(from,from+999));out=out.concat(d);if(d.length<1000)break}return out}
 const setAccts=accts=>{ACCTS=accts.map(a=>({id:a.id,n:a.name,s:String(a.name).replace(/\s*\.{2,}\s*\d+$/,'').trim()||a.name,m:a.mask||'',t:a.kind,o:a.shared?'joint':'mine',closed:a.closed,bal:a.balance_current==null?null:+a.balance_current,avail:a.balance_available==null?null:+a.balance_available,item:a.plaid_item_id,linked:!!a.plaid_account_id,inst:a.institution||'',manual:!!a.manual,sub:a.subtype||'',upd:a.balance_updated||null}));AC=Object.fromEntries(ACCTS.map(a=>[a.id,a]))};
 async function loadAll(){
-  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
-    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[])]);
-  CONNS=conns;HOLD=holds;HIST=hist;
+  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist,prof]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
+    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[])]);
+  CONNS=conns;HOLD=holds;HIST=hist;PROF=prof[0]?{birthday:prof[0].birthday,prefs:prof[0].prefs||{}}:{birthday:null,prefs:{}};applyPrefs();
   PG=groups.map(g=>[g.id,g.name,g.color||'#8892a6',g.icon||'']);
   CATS={};cats.forEach(c=>{CATS[c.id]={n:c.name,c:c.color||'#8892a6',p:c.group_id||'none',g:c.kind==='spend'?undefined:c.kind,i:c.icon||''}});
   CATS.uncat={n:'Uncategorized',c:'#9aa3b5',p:'sys',i:'❓'};
@@ -402,7 +421,7 @@ const CH={home:s=>drawLines(s,{...D.home,light:true,zero:true}),
     const pts=d.net.map((v,i)=>[P.l+bw*i+bw/2,Y(v)]);
     h+=`<path d="M${pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L')}" fill="none" style="stroke:var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>`+(n<=13?pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" style="fill:var(--ink);stroke:var(--card)" stroke-width="2"/>`).join(''):'');
     s.innerHTML=h}};
-CH.inv=s=>drawLines(s,{...D.inv,light:true});CH.nw=s=>drawLines(s,{...D.nw,bare:true});
+CH.inv=s=>drawLines(s,{...D.inv,light:true});CH.ret=s=>drawLines(s,{...D.ret,light:true,zero:true});CH.nw=s=>drawLines(s,{...D.nw,bare:true});
 CH.alloc=s=>{const keep=D.donut;D.donut=D.alloc;CH.donut(s);D.donut=keep};
 const ro=new ResizeObserver(es=>{for(const e of es)e.target._draw&&e.target._draw()});
 function mountCharts(){document.querySelectorAll('svg[data-chart]').forEach(s=>{s._draw=()=>CH[s.dataset.chart](s);ro.observe(s);s._draw()})}
@@ -415,7 +434,7 @@ const bar=(c,w)=>`<span class="meter"><i style="width:${w}%;background:linear-gr
 
 /* ---------- state ---------- */
 const F0=()=>({range:'all',from:'',to:'',cats:[],accts:[],tags:[],type:'all',min:'',max:'',review:false,amazon:false,split:false,owner:'all',rec:''});
-const S={tab:store.get('tab','dash'),ir:store.get('ir','3m'),hall:false,cm:null,open:new Set(),q:'',sort:'date-desc',group:'none',f:F0(),cf:6,cfby:'grp',showN:120,view:null};
+const S={set:null,tab:(t=>t==='acct'||t==='rules'?'set':t)(store.get('tab','dash')),ir:store.get('ir','3m'),hall:false,cm:null,open:new Set(),q:'',sort:'date-desc',group:'none',f:F0(),cf:6,cfby:'grp',showN:120,view:null};
 let SH=null,EDIT=null,TMP={};
 
 /* ---------- budgets: top-level rows like Copilot (groups, plus categories with no group) ---------- */
@@ -629,10 +648,11 @@ ${c.status==='needs_login'?`<button class="btn sec" data-a="plaidfix" data-v="${
 <p class="note">Each bank login uses one of your 10 free Plaid connections, no matter how many accounts it has. Removing a test bank also deletes its fake transactions.</p></section>
 <section class="card"><div class="ch"><h2>Accounts</h2>${withBal.length?`<span class="ta">${money(nw,false)}</span>`:''}</div>${withBal.length?'<p class="ts">Net of the balances your connected banks report.</p>':''}
 ${sorted.map(a=>{const s=st[a.id]||{n:0},b=shown(a);return`<div class="arow"><span class="tm">${esc(a.n)}${a.o==='joint'?'<span class="pill">Joint</span>':''}${a.linked?'<span class="pill">Live</span>':''}<span class="ts" style="display:block">${a.m?'••'+esc(a.m)+' · ':''}${esc(KINDN[a.t]||a.t)} · ${s.n.toLocaleString()} transactions${s.n?' · '+shortY(s.first)+' – '+shortY(s.last):''}</span></span>${b==null?'<span></span>':`<span class="ta ${b<0?'':'pos'}">${money(b)}</span>`}${a.manual||isInv(a)?`<button class="ib" data-a="invacct" data-v="${a.id}">${a.manual?'Update':'View'}</button>`:''}<button class="ib${a.o==='joint'?' on':''}" data-a="joint" data-v="${a.id}" aria-pressed="${a.o==='joint'}">Joint</button></div>`}).join('')||'<p class="note">No accounts yet.</p>'}</section>
-<section class="card"><h2>Bring in history</h2><p>In Copilot: Settings → Account → Export your transactions. Then choose that file here.</p>
+</div>`}
+function vImport(){return`<section class="card"><h2>Bring in history</h2><p>In Copilot: Settings → Account → Export your transactions. Then choose that file here.</p>
 <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Choose Copilot CSV<input type="file" accept=".csv,text/csv" data-c="impfile" hidden></label><p class="ts wrap2" id="impout" style="margin-top:10px"></p>
 <p class="note">Do this before connecting your real banks, so the bank connection can match its transactions to this history instead of adding them twice. Pending transactions are skipped, and importing the same file again won’t make duplicates.</p>
-<div class="btns"><button class="btn sec" data-a="signout">Sign out</button></div><p class="ts">Signed in as ${esc(USER?.email||'')}</p></section></div>`}
+</section>`}
 
 /* ---------- INVESTMENTS + NET WORTH ---------- */
 const INVK=['investment','retirement','crypto'],isInv=a=>INVK.includes(a.t),owedK=a=>a&&(a.t==='credit'||a.t==='loan'),sgn=(a,v)=>owedK(a)?-v:+v,signBal=a=>a.bal==null?0:sgn(a,a.bal);
@@ -687,6 +707,83 @@ function shManAcct(id){const a=id&&id!=='new'?AC[id]:null;
 <div class="row2"><label class="field"><span>Type</span><select id="ma_kind">${opts(MANK,a?a.t:'crypto')}</select></label><label class="field"><span>Where</span><input id="ma_inst" value="${esc(a?a.inst:'')}" placeholder="Coinbase" autocomplete="off"></label></div>
 <label class="field"><span>${a&&owedK(a)?'Amount owed':'Balance today'}</span><input id="ma_bal" type="number" inputmode="decimal" step="0.01" value="${a&&a.bal!=null?esc(a.bal):''}" placeholder="0.00"></label><div class="err" id="maerr"></div>
 <div class="btns"><button class="btn" data-a="savemanacct" data-v="${a?a.id:'new'}">Save</button>${a?`<button class="btn sec" data-a="delmanacct" data-v="${a.id}">Delete account</button>`:''}<button class="btn sec" data-a="close">Cancel</button></div>`}
+
+/* ---------- SETTINGS ---------- */
+const pref=(k,d)=>PROF.prefs[k]??d;
+let firstPrefs=true;
+function applyPrefs(){document.body.classList.toggle('blur',!!pref('blur',false));
+  if(firstPrefs){firstPrefs=false;const st=pref('start','last');if(st!=='last'&&VIEWR[st])S.tab=st}}
+let profT;async function saveProfile(patch){Object.assign(PROF,patch);clearTimeout(profT);profT=setTimeout(async()=>{try{await q(sb.from('money_profile').upsert({owner:USER.id,birthday:PROF.birthday||null,prefs:PROF.prefs,updated_at:new Date().toISOString()},{onConflict:'owner'}))}catch(e){fail(e)}},250)}
+const setPref=(k,v)=>{PROF.prefs={...PROF.prefs,[k]:v};saveProfile({})};
+const ageNow=()=>{if(!PROF.birthday)return null;const b=pd(PROF.birthday);return(TODAY-b)/(365.2425*864e5)};
+const longD=d=>{const x=pd(d);return MNL[x.getMonth()]+' '+x.getDate()+', '+x.getFullYear()};
+const STARTS={last:'Last page I used',dash:'Dashboard',tx:'Transactions',cats:'Categories',rec:'Recurrings',inv:'Investments',ret:'Retirement'};
+function vSettings(){const open=S.set,age=ageNow(),ra=pref('retire_age',null);
+  const rows=[
+    ['you','You',PROF.birthday?`Born ${longD(PROF.birthday)}${ra?' · retire at '+ra:''}`:'Add your birthday for the retirement calculator','k:retirement','#9b59d0'],
+    ['acct','Banks & accounts',`${CONNS.length} connected · ${ACCTS.filter(a=>!a.closed).length} accounts`,'transfer','#2f79dc'],
+    ['rules','Sorting rules',`${RULES.length} rule${RULES.length===1?'':'s'}`,'g:req','#1fa39a'],
+    ['app','App',`Opens to ${STARTS[pref('start','last')].replace('Last page I used','last page')}${pref('blur',false)?' · amounts blurred':''}`,'subs','#7d8aa6'],
+    ['imp','Import from Copilot','Bring in old transactions','g:in','#c99a1e']];
+  const body={you:()=>`<section class="card"><label class="field"><span>Birthday</span><input type="date" data-c="bday" value="${esc(PROF.birthday||'')}" max="${ds(TODAY)}"></label>
+<label class="field"><span>Plan to retire at</span><select data-c="pref" data-k="retire_age">${ageOpts(ra)}</select></label><p class="note">Only used for the Retirement page. ${age?'You’re '+Math.floor(age)+'.':''}</p></section>`,
+    acct:vAcct,rules:vRules,imp:vImport,
+    app:()=>`<section class="card"><label class="field"><span>When the app opens, show</span><select data-c="pref" data-k="start">${opts(STARTS,pref('start','last'))}</select></label>
+<label class="tog"><input type="checkbox" data-c="prefb" data-k="blur"${pref('blur',false)?' checked':''}><span><b>Blur dollar amounts</b><span class="ts" style="display:block">For using the app around other people. Tap the Faux Pilot name at the top to peek.</span></span></label>
+<div class="btns"><button class="btn sec" data-a="backup">Download a backup (CSV)</button></div><p class="note">A spreadsheet of every transaction with its category, account, tags and notes.</p></section>`};
+  return rows.map(([k,n,sub,ic,col])=>`<button class="setrow${open===k?' on':''}" data-a="setsec" data-v="${k}" aria-expanded="${open===k}">${mbadge(ic,col)}<span class="tmid"><span class="tm">${n}</span><span class="ts">${esc(sub)}</span></span><span class="chev" aria-hidden="true">›</span></button>${open===k?`<div class="setbody">${body[k]()}</div>`:''}`).join('')+
+  `<div class="btns" style="margin-top:18px"><button class="btn sec" data-a="signout">Sign out</button></div><p class="ts">Signed in as ${esc(USER?.email||'')}</p>`}
+function ageOpts(sel,minAge){const lo=Math.max(30,Math.ceil(minAge||ageNow()||30));let h=sel==null?'<option value="">Pick an age</option>':'';for(let a=lo;a<=80;a++)h+=`<option value="${a}"${+sel===a?' selected':''}>${a}</option>`;return h}
+function backupCSV(){const c=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=[['Date','Merchant','Amount','Category','Account','Tags','Note','Hidden','Bank description']].concat([...T].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>[t.date,t.merchant,t.amt.toFixed(2),t.split?t.lines.map(l=>CATS[l.cat].n+' '+Math.abs(l.amt).toFixed(2)).join(' | '):CATS[t.cat].n,AC[t.acct]?.n||'',t.tags.join(', '),t.note,t.exclude?'yes':'',t.desc]));
+  const blob=new Blob(['﻿'+rows.map(r=>r.map(c).join(',')).join('\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='faux-pilot-transactions-'+ds(TODAY)+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+
+/* ---------- RETIREMENT ---------- */
+// Growth after inflation, so every result is in today's dollars.
+const GROW={cautious:['Cautious',.05],avg:['Average',.07],recent:['Last 10 years',.116]};
+const BOND=.02,CASH=0;
+function acctRate(a,stock){const hs=HOLD.filter(h=>h.account_id===a.id),tot=hs.reduce((x,h)=>x+(+h.value||0),0);if(!tot)return stock;
+  return hs.reduce((x,h)=>x+(+h.value||0)/tot*(h.type==='cash'?CASH:h.type==='fixed income'?BOND:stock),0)}
+const fv=(pv,r,yrs)=>pv*Math.pow(1+r,yrs),fvm=(pm,r,yrs)=>{const m=r/12,n=Math.round(yrs*12);return m?pm*((Math.pow(1+m,n)-1)/m):pm*n};
+function mortgageAcct(){return ACCTS.find(a=>a.t==='loan'&&!a.closed&&(/mortgage/i.test(a.sub)||/mortgage|home loan/i.test(a.n)))}
+function payoff(B,rate,pay){const r=rate/1200;if(!(B>0)||!(pay>0))return null;if(r&&pay<=B*r)return{never:true};const n=r?Math.ceil(-Math.log(1-r*B/pay)/Math.log(1+r)):Math.ceil(B/pay);return{n,interest:Math.max(0,n*pay-B)}}
+const inMonths=n=>{const d=new Date(TODAY.getFullYear(),TODAY.getMonth()+n,1);return MNL[d.getMonth()]+' '+d.getFullYear()},yrsMo=n=>{const y=Math.floor(n/12),m=n%12;return[y?y+' yr'+(y>1?'s':''):'',m?m+' mo':''].filter(Boolean).join(' ')||'0 mo'};
+const numIn=(k,ph,pre='$',step='1')=>`<span class="numin">${pre?`<i>${pre}</i>`:''}<input type="number" inputmode="decimal" step="${step}" data-c="pref" data-k="${k}" value="${esc(pref(k,'')??'')}" placeholder="${esc(ph)}"></span>`;
+function vRet(){const age=ageNow();
+  if(age==null)return`<section class="card hero"><div class="lbl">Retirement</div><div class="mid" style="margin:6px 0">When’s your birthday?</div><p class="sub">It’s used to work out how many years you have to grow your money.</p><label class="field"><span>Birthday</span><input type="date" data-c="bday" max="${ds(TODAY)}"></label></section>`;
+  const inv=ACCTS.filter(a=>isInv(a)&&!a.closed&&a.bal!=null),g=GROW[pref('grow','avg')]?pref('grow','avg'):'avg',stock=GROW[g][1];
+  let ra=+pref('retire_age',0);if(!ra||ra<=age)ra=Math.max(Math.ceil(age)+1,60);const yrs=ra-age,add=+pref('monthly',0)||0;
+  const rows=inv.map(a=>{const r=acctRate(a,stock);return{a,r,now:a.bal,then:fv(a.bal,r,yrs)}}).sort((x,y)=>y.then-x.then);
+  const now=rows.reduce((x,r)=>x+r.now,0),grow=rows.reduce((x,r)=>x+r.then,0),addv=fvm(add,stock,yrs),total=grow+addv,mo=total*.04/12;
+  const blend=now?rows.reduce((x,r)=>x+r.r*r.now,0)/now:stock;
+  const pts=[];for(let y=0;y<=Math.ceil(yrs);y++){const t=Math.min(y,yrs);pts.push(rows.reduce((x,r)=>x+fv(r.now,r.r,t),0)+fvm(add,stock,t))}
+  D.ret={series:[{v:pts,c:'#a6dcff',fill:true,end:true}],labels:(()=>{const n=pts.length,st=Math.max(1,Math.ceil((n-1)/4));return pts.map((_,i)=>i===0?'Now':i===n-1?'Age '+ra:(i%st===0&&i<n-1-st*.6)?'Age '+Math.round(age+i):'')})()};
+  // what you'll need
+  const need=+pref('need',0)||0,target=need*12/.04,gap=target-total,ann=fvm(1,stock,yrs),more=gap>0&&ann?gap/ann:0;
+  // mortgage
+  const ma=mortgageAcct(),mb=+pref('m_bal',0)||(ma?.bal||0),mr=+pref('m_rate',0),mp=+pref('m_pay',0),mx=+pref('m_extra',0)||0,p0=mr||mp?payoff(mb,mr,mp):null,p1=p0&&!p0.never&&mx?payoff(mb,mr,mp+mx):null;
+  return`<section class="card hero"><div style="text-align:center"><label class="retsel"><span>Retire at</span><select data-c="pref" data-k="retire_age" aria-label="Retire at age">${ageOpts(ra,age+1)}</select></label>
+<div class="big">${money(total,false)}</div><div class="sub">estimated at ${ra}, in ${Math.round(TODAY.getFullYear()+yrs)} · about <b>${money(mo,false)}/month</b> to live on</div></div>
+${total<1?'':`<div class="fig sm" style="margin-top:6px"><svg data-chart="ret" role="img" aria-label="Estimated savings from now until retirement"></svg></div>`}
+<div class="seg light" role="group" aria-label="How fast it grows">${Object.entries(GROW).map(([k,[n,r]])=>`<button class="segb${k===g?' on':''}" data-a="grow" data-v="${k}" aria-pressed="${k===g}">${n}</button>`).join('')}</div>
+<p class="sub" style="text-align:center;margin-top:8px">Stocks growing ${(stock*100).toFixed(stock===.116?1:0)}% a year after inflation${g==='recent'?' (2015–2025 S&P 500)':g==='avg'?' (long-run S&P 500)':''}</p></section>
+<div class="grid two" style="margin-top:14px">
+<section class="card"><div class="ch"><h2>How it adds up</h2><span class="ts">${Math.round(yrs*10)/10} years</span></div>
+<div class="arow"><span class="tm">You add each month</span><span></span>${numIn('monthly','0')}</div>
+${rows.map(r=>`<div class="arow"><span class="tm rowi">${kbadge(r.a.t)}<span>${esc(r.a.s)}<span class="ts" style="display:block">${money(r.now,false)} now · ${(r.r*100).toFixed(1)}%/yr</span></span></span><span></span><span class="ta">${money(r.then,false)}</span></div>`).join('')||'<p class="note">No investment accounts yet. Connect them on the Investments page, or this just counts what you add.</p>'}
+${add?`<div class="arow"><span class="tm rowi">${mbadge('g:in','#58aef0')}<span>Money you add<span class="ts" style="display:block">${money(add,false)}/month for ${Math.round(yrs)} years</span></span></span><span></span><span class="ta">${money(addv,false)}</span></div>`:''}
+<div class="arow tot"><span class="tm">Total at ${ra}</span><span></span><span class="ta">${money(total,false)}</span></div>
+<p class="note">All in today’s dollars, so you can compare it to prices now. Markets go up and down year to year; this is an average, not a promise. Include your employer match in what you add.</p></section>
+<section class="card"><h2>What you’ll need</h2><div class="arow"><span class="tm">Monthly spending</span><span></span>${numIn('need','4000')}</div>
+${need?`<div class="calcout"><div><span class="ts">You’d need about</span><b>${money(target,false)}</b><span class="ts">25 × a year of spending (the 4% rule)</span></div>
+<div><span class="ts">${gap<=0?'You’re on track':'Short by'}</span><b class="${gap<=0?'pos':'neg'}">${gap<=0?'+'+money(-gap,false):money(gap,false)}</b><span class="ts">${gap<=0?'with '+money(-gap,false)+' to spare at '+ra:'add about '+money(more,false)+' more a month to close it'}</span></div></div>`:'<p class="note">Enter what you’d spend each month and it shows how much you need saved and whether you’re on track.</p>'}</section>
+<section class="card"><h2>Pay off the house early</h2>
+<div class="arow"><span class="tm">Amount owed</span><span></span>${numIn('m_bal',ma?.bal?String(Math.round(ma.bal)):'250000')}</div>
+<div class="arow"><span class="tm">Interest rate</span><span></span>${numIn('m_rate','6.5','%','0.01')}</div>
+<div class="arow"><span class="tm">Monthly payment<span class="ts" style="display:block">Principal and interest only</span></span><span></span>${numIn('m_pay','1500')}</div>
+<div class="arow"><span class="tm">Extra each month</span><span></span>${numIn('m_extra','0')}</div>
+${p0?p0.never?'<p class="note neg">That payment doesn’t cover the interest.</p>':`<div class="calcout"><div><span class="ts">Paid off</span><b>${inMonths(p0.n)}</b><span class="ts">${yrsMo(p0.n)} · ${money(p0.interest,false)} interest</span></div>${p1&&!p1.never?`<div><span class="ts">With ${money(mx,false)} extra</span><b class="pos">${inMonths(p1.n)}</b><span class="ts">${yrsMo(p0.n-p1.n)} sooner · saves ${money(p0.interest-p1.interest,false)}</span></div>`:''}</div>`:'<p class="note">Enter your rate and payment to see your payoff date and what extra payments save.</p>'}</section>
+</div>`}
 
 /* ---------- Plaid ---------- */
 async function plaidCall(body){const{data,error}=await sb.functions.invoke('plaid',{body});if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
@@ -786,8 +883,8 @@ function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#she
 function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
 
 /* ---------- render ---------- */
-const PAGES=[['tx','Transactions'],['dash','Dashboard'],['cats','Categories'],['rec','Recurrings'],['cf','Cash flow'],['inv','Investments'],['acct','Accounts'],['rules','Rules']];
-const VIEWR={tx:vTx,dash:vDash,cats:vCats,rec:vRec,cf:vCF,inv:vInv,acct:vAcct,rules:vRules};
+const PAGES=[['tx','Transactions'],['dash','Dashboard'],['cats','Categories'],['rec','Recurrings'],['cf','Cash flow'],['inv','Investments'],['ret','Retirement'],['set','Settings']];
+const VIEWR={tx:vTx,dash:vDash,cats:vCats,rec:vRec,cf:vCF,inv:vInv,ret:vRet,set:vSettings};
 function shell(){if($('#pg-dash'))return;$('#pills').innerHTML='<span class="pill-glow" id="glow" aria-hidden="true"></span>'+PAGES.map(([k,n])=>`<button class="pill-b" data-a="go" data-v="${k}">${n}</button>`).join('');
   $('#pager').innerHTML=PAGES.map(([k,n])=>`<section class="page" id="pg-${k}" aria-label="${n}"><div class="wrap"></div></section>`).join('');
   let raf=0,pt;$('#pager').addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;syncPills()});clearTimeout(pt);pt=setTimeout(()=>{if(Date.now()<LOCK)return;const p=$('#pager'),k=PAGES[Math.round(p.scrollLeft/p.clientWidth)]?.[0];if(k&&k!==S.tab){S.tab=k;store.set('tab',k)}},90)},{passive:true});
@@ -801,7 +898,7 @@ function syncPills(){const p=$('#pager'),strip=$('#pills'),glow=$('#glow'),bs=[.
   strip.scrollLeft=left+w/2-strip.clientWidth/2;
   const on=Math.round(f);if(on!==lastOn){lastOn=on;bs.forEach((b,k)=>{b.classList.toggle('on',k===on);b.setAttribute('aria-current',k===on?'page':'false')})}}
 function markPill(){syncPills()}
-let LOCK=0;function go(k,smooth=true){if(!VIEWR[k])k='dash';LOCK=Date.now()+(smooth?900:150);S.tab=k;store.set('tab',k);const i=PAGES.findIndex(p=>p[0]===k),p=$('#pager');p.scrollTo({left:i*p.clientWidth,behavior:smooth?'smooth':'auto'});if(!smooth)syncPills()}
+let LOCK=0;function go(k,smooth=true){if(k==='acct'||k==='rules'){S.set=k;k='set';const w=$('#pg-set>.wrap');if(w)w.innerHTML=vSettings()}if(!VIEWR[k])k='dash';LOCK=Date.now()+(smooth?900:150);S.tab=k;store.set('tab',k);const i=PAGES.findIndex(p=>p[0]===k),p=$('#pager');p.scrollTo({left:i*p.clientWidth,behavior:smooth?'smooth':'auto'});if(!smooth)syncPills()}
 function render(){if(!USER)return;ro.disconnect();shell();const first=$('#pager').hidden;$('#main').hidden=true;$('#pager').hidden=false;$('#pills').hidden=false;
   for(const[k]of PAGES)$('#pg-'+k+'>.wrap').innerHTML=VIEWR[k]();renderList();mountCharts();if(first)go(S.tab,false);else markPill()}
 const recalc=()=>{compute();render();refreshSheet()};
@@ -829,7 +926,8 @@ const ACT={
   untrack:async l=>{const ids=T.filter(t=>t.recurring===l).map(t=>t.id);try{await dbUpdateTx(ids,{recurring:null});localPatch(ids,{recurring:null});recalc();toast('Stopped tracking')}catch(e){fail(e)}},
   signout:async()=>{try{await sb.auth.signOut()}catch(e){}showLogin()},
   tx:v=>{TMP={};openSheet('tx',v)},
-  ir:v=>{S.ir=v;store.set('ir',v);render()},hall:()=>{S.hall=!S.hall;render()},
+  ir:v=>{S.ir=v;store.set('ir',v);render()},
+  setsec:v=>{S.set=S.set===v?null:v;render()},grow:v=>{setPref('grow',v);render()},backup:()=>backupCSV(),hall:()=>{S.hall=!S.hall;render()},
   invacct:v=>openSheet('invacct',v),manacct:v=>openSheet('manacct',v),
   savemanacct:async v=>{const name=$('#ma_name').value.trim(),kind=$('#ma_kind').value,inst=$('#ma_inst').value.trim(),bv=$('#ma_bal').value;
     if(!name){$('#maerr').textContent='Give it a name.';$('#ma_name').focus();return}if(bv===''||isNaN(+bv)){$('#maerr').textContent='Enter the balance.';$('#ma_bal').focus();return}
@@ -888,7 +986,9 @@ const ACT={
   copyrules:()=>{const txt=JSON.stringify(RULES.map(r=>({name:r.name,on:r.on,match:r.match,conds:r.conds,act:r.act})),null,1);$('#imp').value=txt;
     try{navigator.clipboard.writeText(txt).then(()=>toast('Rules copied'),()=>toast('Copy blocked. The rules are in the box below.'))}catch(e){toast('Copy blocked. The rules are in the box below.')}}
 };
-const CHG={
+const CHG={bday:v=>{saveProfile({birthday:v||null});render()},
+  pref:(v,el)=>{const k=el.dataset.k,n=el.type==='number'||k==='retire_age';setPref(k,v===''?null:n?+v:v);render()},
+  prefb:(v,el)=>{setPref(el.dataset.k,el.checked);applyPrefs();render()},
   sort:v=>{S.sort=v;S.view=null;S.showN=120;renderList()},group:v=>{S.group=v;S.view=null;renderList()},
   txcat:async v=>{const t=TB[SH.id];if(!v)return;if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}saveTx(t.id,{category_id:v,manual_category:true})},
   txnote:v=>saveTx(SH.id,{note:v.trim()||null}),txexcl:(v,el)=>saveTx(SH.id,{excluded:el.checked}),
@@ -909,6 +1009,7 @@ document.addEventListener('change',e=>{const el=e.target.closest('[data-c]');if(
 document.addEventListener('keydown',e=>{if(e.target.id==='catq'&&e.key==='Enter'){e.preventDefault();const r=[...document.querySelectorAll('.pickrow')].find(x=>!x.hidden);if(r)r.click()}});
 // Keep the picker above the phone keyboard
 if(window.visualViewport){const vv=()=>document.documentElement.style.setProperty('--vvh',visualViewport.height+'px');visualViewport.addEventListener('resize',vv);vv()}
+document.querySelector('.brand')?.addEventListener('click',()=>{if(document.body.classList.contains('blur'))document.body.classList.toggle('peek')});
 let qt;document.addEventListener('input',e=>{const el=e.target;if(el.id==='q'){S.q=el.value;S.view=null;S.showN=120;clearTimeout(qt);qt=setTimeout(renderList,140);return}const k=el.dataset&&el.dataset.i;if(k&&LIVE[k])LIVE[k](el.value,el)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&SH)closeSheet();if(!SH&&USER&&/Arrow(Left|Right)/.test(e.key)&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){const i=PAGES.findIndex(p=>p[0]===S.tab)+(e.key==='ArrowRight'?1:-1);if(PAGES[i])go(PAGES[i][0])}if(e.key==='Enter'&&e.target.id==='newtag'){e.preventDefault();ACT.addtag()}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='lf')return;e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;b.textContent='Signing in…';
