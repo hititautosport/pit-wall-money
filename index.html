@@ -253,11 +253,29 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .tx.needs .badge{outline:2px solid #e5483b;outline-offset:1px}
 .ts.why{display:block;color:#ff6b5e;font-weight:700}
 .whybox{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#e5483b 16%,transparent);border:1px solid color-mix(in srgb,#e5483b 50%,transparent);color:light-dark(#9b1c12,#ffb3ad);font-weight:600}
+.brand{display:flex;align-items:center;gap:10px;font-size:inherit;letter-spacing:0;line-height:1}
+.brand .logo{width:92px;height:34px;flex:none;filter:drop-shadow(0 2px 3px rgba(0,8,30,.45))}
+.brand .wm{display:flex;align-items:baseline;gap:0;font:700 italic 28px/1 'Barlow Condensed',Barlow,sans-serif;letter-spacing:1.5px;margin:0;opacity:1;text-shadow:0 2px 6px rgba(0,10,40,.45)}
+.brand .wm b{font-weight:700;color:#fff}
+.brand .wm i{font-weight:600;color:#9fd6ff;background:linear-gradient(180deg,#e4f4ff,#7cc6ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;margin-left:.28em;padding-right:.18em}
+.hsub{margin-top:4px}
+.brand .wm{flex:none;white-space:nowrap}
+@media (max-width:520px){.brand{gap:8px}.brand .logo{width:76px;height:28px}.brand .wm{font-size:25px;letter-spacing:1px}.tin{padding-right:96px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<header class="top"><div class="tin"><div class="brand">Faux Pilot</div></div><nav class="pills" id="pills" aria-label="Pages" hidden></nav></header>
+<header class="top"><div class="tin"><div class="brand"><svg class="logo" viewBox="0 0 132 48" aria-hidden="true"><defs>
+<linearGradient id="lgW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#cfe9ff"/><stop offset="1" stop-color="#6fb8f2"/></linearGradient>
+<linearGradient id="lgS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d8bea"/><stop offset=".5" stop-color="#1a4fb0"/><stop offset="1" stop-color="#0a2a6e"/></linearGradient></defs>
+<g id="lgWing" fill="url(#lgW)" stroke="#0a2a6e" stroke-width=".8" stroke-linejoin="round">
+<path d="M50 17 C38 9 20 6 2 8 C7 11 12 12 17 12.5 C28 13.5 40 16 49 22 Z"/>
+<path d="M49 23 C39 18 26 16 10 17 C14 20 19 21 24 21.5 C33 22.5 41 24.5 48 28.5 Z"/>
+<path d="M48 29 C40 26 31 25 19 26 C23 28.5 27 29.5 31 30 C37 31 42 32.5 47 35 Z"/></g>
+<use href="#lgWing" transform="translate(132 0) scale(-1 1)"/>
+<path d="M50 6 H82 V25 C82 35 74 41 66 45 C58 41 50 35 50 25 Z" fill="url(#lgS)" stroke="#a6dcff" stroke-width="1.6"/>
+<path d="M53 9 H79 V14 C70 12 62 12 53 15 Z" fill="#fff" opacity=".22"/>
+<text x="66.5" y="31" text-anchor="middle" font-family="'Barlow Condensed',Barlow,Arial,sans-serif" font-style="italic" font-weight="700" font-size="20" fill="#fff" letter-spacing=".5">FP</text></svg><span class="wm"><b>FAUX</b><i>PILOT</i></span></div></div><nav class="pills" id="pills" aria-label="Pages" hidden></nav></header>
 <main class="wrap" id="main"><section class="card"><p class="note">Loading…</p></section></main>
 <div class="pager" id="pager" hidden></div>
 <div id="sheet" hidden><div class="scrim" data-a="close"></div><div class="panel" role="dialog" aria-modal="true" aria-label="Details"><div id="sheetBody"></div></div></div>
