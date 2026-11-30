@@ -74,11 +74,13 @@ function fromPlaid(pfc: { primary?: string; detailed?: string } | null | undefin
 }
 
 /* ---------- accounts ---------- */
+const RETIRE = /401|403|457|ira\b|roth|pension|keogh|tsp|retirement|profit sharing|thrift|sarsep/i;
 const kindOf = (a: { type?: string; subtype?: string }) =>
-  a.type === "credit" ? "credit" : a.type === "loan" ? "loan" : a.type === "investment" ? "investment" : a.subtype === "savings" || a.subtype === "money market" || a.subtype === "cd" ? "savings" : a.type === "depository" ? "checking" : "other";
+  a.type === "credit" ? "credit" : a.type === "loan" ? "loan" :
+  a.type === "investment" || a.type === "brokerage" ? (/crypto/i.test(a.subtype || "") ? "crypto" : RETIRE.test(a.subtype || "") ? "retirement" : "investment") : a.subtype === "savings" || a.subtype === "money market" || a.subtype === "cd" ? "savings" : a.type === "depository" ? "checking" : "other";
 
 // deno-lint-ignore no-explicit-any
-export async function linkAccounts(owner: string, itemId: string, accounts: any[]) {
+export async function linkAccounts(owner: string, itemId: string, accounts: any[], institution?: string) {
   const { data: mine, error } = await admin.from("money_accounts").select("*").eq("owner", owner);
   if (error) throw error;
   const map: Record<string, string> = {};
@@ -87,12 +89,12 @@ export async function linkAccounts(owner: string, itemId: string, accounts: any[
     let row = mine!.find((m) => m.plaid_account_id === a.account_id);
     if (!row && a.mask) row = mine!.find((m) => !m.plaid_account_id && m.mask === String(a.mask).padStart(4, "0"));
     if (row) {
-      const { error: e } = await admin.from("money_accounts").update({ plaid_account_id: a.account_id, plaid_item_id: itemId, ...bal }).eq("id", row.id);
+      const { error: e } = await admin.from("money_accounts").update({ plaid_account_id: a.account_id, plaid_item_id: itemId, subtype: a.subtype || null, ...(row.kind === "other" || row.kind === "investment" ? { kind: kindOf(a) } : {}), ...(institution && !row.institution ? { institution } : {}), ...bal }).eq("id", row.id);
       if (e) throw e;
       row.plaid_account_id = a.account_id;
       map[a.account_id] = row.id;
     } else {
-      const { data: ins, error: e } = await admin.from("money_accounts").insert({ owner, name: a.official_name || a.name || "Account", mask: a.mask ? String(a.mask).padStart(4, "0") : null, kind: kindOf(a), plaid_account_id: a.account_id, plaid_item_id: itemId, ...bal }).select().single();
+      const { data: ins, error: e } = await admin.from("money_accounts").insert({ owner, name: a.official_name || a.name || "Account", mask: a.mask ? String(a.mask).padStart(4, "0") : null, kind: kindOf(a), subtype: a.subtype || null, institution: institution || null, plaid_account_id: a.account_id, plaid_item_id: itemId, ...bal }).select().single();
       if (e) throw e;
       mine!.push(ins);
       map[a.account_id] = ins.id;
@@ -117,10 +119,76 @@ async function selectAll(q: () => any) {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const dayDiff = (a: string, b: string) => Math.abs((Date.parse(a) - Date.parse(b)) / 864e5);
 
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const CRYPTO = /^(BTC|ETH|SOL|DOGE|LTC|ADA|XRP|USDC|USDT|SHIB|AVAX|DOT|MATIC|POL|LINK|BCH|XLM|PEPE|SUI)$/i;
+const INV_KINDS = ["investment", "retirement", "crypto"];
+const NO_INV = ["PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS", "NO_INVESTMENT_AUTH_ACCESS", "PRODUCT_NOT_ENABLED", "INVALID_PRODUCT", "ADDITIONAL_CONSENT_REQUIRED", "PRODUCT_NOT_READY"];
+
+// Holdings (what you own in each investment account) and their current values.
+// deno-lint-ignore no-explicit-any
+async function syncInvestments(it: any) {
+  if (it.has_inv === false) return null;
+  if (it.has_inv == null && it.has_tx) {
+    // only ask for investments when this bank actually has an investment account
+    const { data: a } = await admin.from("money_accounts").select("kind").eq("plaid_item_id", it.item_id);
+    if (!(a || []).some((x) => INV_KINDS.includes(x.kind))) return null;
+  }
+  // deno-lint-ignore no-explicit-any
+  let r: any;
+  try { r = await plaid("/investments/holdings/get", { access_token: it.access_token }); }
+  catch (e) {
+    const code = (e as PlaidError).code || "";
+    if (code === "PRODUCT_NOT_READY") return null;
+    if (NO_INV.includes(code)) { await admin.from("money_plaid_items").update({ has_inv: false }).eq("item_id", it.item_id); return null; }
+    throw e;
+  }
+  const map = await linkAccounts(it.owner, it.item_id, r.accounts || [], it.institution);
+  // deno-lint-ignore no-explicit-any
+  const sec: Record<string, any> = Object.fromEntries((r.securities || []).map((s: any) => [s.security_id, s]));
+  const now = new Date().toISOString();
+  // deno-lint-ignore no-explicit-any
+  const rows = (r.holdings || []).filter((h: any) => map[h.account_id]).map((h: any) => {
+    const s = sec[h.security_id] || {};
+    const type = s.type === "cryptocurrency" || CRYPTO.test(s.ticker_symbol || "") ? "cryptocurrency" : s.type === "cash" || (s.is_cash_equivalent && !s.ticker_symbol) || /^(USD|CUR:USD)$/i.test(s.ticker_symbol || "") ? "cash" : s.type || "other";
+    return { owner: it.owner, account_id: map[h.account_id], security_id: h.security_id, ticker: type === "cash" ? null : s.ticker_symbol || null, name: s.name || s.ticker_symbol || (type === "cash" ? "Cash" : "Holding"), type,
+      quantity: h.quantity ?? null, price: h.institution_price ?? s.close_price ?? null, value: h.institution_value ?? null, cost_basis: h.cost_basis ?? null, updated_at: now };
+  });
+  if (rows.length) {
+    const { error } = await admin.from("money_holdings").upsert(rows, { onConflict: "account_id,security_id" });
+    if (error) throw error;
+  }
+  // drop anything sold since last time
+  const accts = Object.values(map);
+  if (accts.length) await admin.from("money_holdings").delete().in("account_id", accts).lt("updated_at", now);
+  if (it.has_inv !== true) await admin.from("money_plaid_items").update({ has_inv: true }).eq("item_id", it.item_id);
+  return { holdings: rows.length };
+}
+
+// One balance per account per day, so net worth and investments can be charted over time.
+export async function snapshot(owner: string, where: { item?: string; ids?: string[] }) {
+  let q = admin.from("money_accounts").select("id,balance_current").eq("owner", owner).not("balance_current", "is", null);
+  if (where.item) q = q.eq("plaid_item_id", where.item);
+  if (where.ids) q = q.in("id", where.ids);
+  const { data } = await q;
+  const d = today();
+  const rows = (data || []).map((a) => ({ owner, account_id: a.id, date: d, balance: a.balance_current }));
+  if (rows.length) await admin.from("money_balance_history").upsert(rows, { onConflict: "account_id,date" });
+}
+
 export async function syncItem(itemId: string) {
   const { data: it, error } = await admin.from("money_plaid_items").select("*").eq("item_id", itemId).single();
   if (error || !it) throw new Error("Unknown bank connection");
-  const owner = it.owner;
+  let res: Record<string, number> = { added: 0, matched: 0, updated: 0, removed: 0 };
+  if (it.has_tx) res = await syncTransactions(it);
+  const inv = await syncInvestments(it);
+  await snapshot(it.owner, { item: itemId });
+  await admin.from("money_connections").update({ last_synced: new Date().toISOString(), status: "ok", error: null }).eq("item_id", itemId);
+  return { ...res, holdings: inv?.holdings ?? 0 };
+}
+
+// deno-lint-ignore no-explicit-any
+async function syncTransactions(it: any) {
+  const owner = it.owner, itemId = it.item_id;
   // deno-lint-ignore no-explicit-any
   let added: any[] = [], modified: any[] = [], removed: any[] = [], accounts: any[] = [], cursor = it.cursor || undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -140,7 +208,7 @@ export async function syncItem(itemId: string) {
     }
   }
   if (!accounts.length) accounts = (await plaid("/accounts/get", { access_token: it.access_token })).accounts || [];
-  const acctMap = await linkAccounts(owner, itemId, accounts);
+  const acctMap = await linkAccounts(owner, itemId, accounts, it.institution);
   const ourAccts = Object.values(acctMap);
 
   // rules + habits for sorting new transactions
@@ -238,7 +306,6 @@ export async function syncItem(itemId: string) {
     await admin.from("money_transactions").update({ plaid_id: null }).neq("source", "plaid").in("plaid_id", part);
   }
   await admin.from("money_plaid_items").update({ cursor }).eq("item_id", itemId);
-  await admin.from("money_connections").update({ last_synced: new Date().toISOString(), status: "ok", error: null }).eq("item_id", itemId);
   return { added: fresh, matched, updated: up.length - matched, removed: gone.length };
 }
 

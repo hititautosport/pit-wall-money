@@ -199,6 +199,23 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .pickrow[hidden]{display:none}
 .pchk{color:#58aef0;font-weight:800;font-size:18px}
 .tapb{cursor:pointer;transition:transform .12s}.tapb:active{transform:scale(.9)}
+.seg{display:flex;gap:4px;margin:10px auto 0;padding:4px;border-radius:12px;background:rgba(255,255,255,.12);width:max-content}
+.segb{border:0;background:none;color:inherit;font:700 14px inherit;padding:7px 14px;border-radius:9px;opacity:.8;cursor:pointer}
+.segb.on{background:rgba(255,255,255,.95);color:#123f98;opacity:1}
+.hero .big{font:800 clamp(34px,10vw,46px)/1.05 'Barlow Condensed',sans-serif;margin:4px 0}
+.posl{color:#a8f0cf}.negl{color:#ffb3ad}
+.drow.inv{grid-template-columns:auto minmax(0,1fr)}
+.leg{display:flex;flex-direction:column;gap:6px;min-width:0}
+.legr{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;gap:8px;align-items:center}.legr .ts{min-width:34px;text-align:right}.legr .ta{min-width:70px;text-align:right}
+.hrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.hrow:first-of-type{border-top:0}
+.hrow .tmid{display:flex;flex-direction:column;min-width:0}.hrow .tm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hv{display:flex;flex-direction:column;align-items:flex-end}
+.tick{min-width:50px;height:34px;padding:0 6px;border-radius:10px;display:inline-grid;place-items:center;font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.3px;color:#fff;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c) 55%,color-mix(in srgb,var(--c) 70%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.fig.xs{height:64px;margin-top:8px}
+.nwrow{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:2px}
+button.ch{border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+button.arow{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -241,19 +258,19 @@ const TODAY=new Date();TODAY.setHours(0,0,0,0);
 
 /* ---------- data ---------- */
 let sb=null,USER=null;
-let CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
+let HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
 let T=[],TB={},AGG={},REC=[],TAGS=[],MONTHS=[],HAB={},FIRSTINC=null;
-const KINDN={checking:'Checking',savings:'Savings',credit:'Credit card',loan:'Loan',investment:'Investment',property:'Property',other:'Other'};
+const KINDN={checking:'Checking',savings:'Savings',credit:'Credit card',loan:'Loan',investment:'Investment',retirement:'Retirement',crypto:'Crypto',property:'Property',other:'Other'};
 const isSpend=c=>!CATS[c].g;
 const isAmz=t=>/amazon|amzn/i.test(t.merchant+' '+t.desc)&&!/prime/i.test(t.merchant);
 const acctS=id=>AC[id]?.s||'Account';
 const q=async p=>{const{data,error}=await p;if(error)throw error;return data};
 async function all(table,sel,orders){let out=[];for(let from=0;;from+=1000){let p=sb.from(table).select(sel||'*');for(const[c,asc]of orders||[])p=p.order(c,{ascending:asc});const d=await q(p.range(from,from+999));out=out.concat(d);if(d.length<1000)break}return out}
-const setAccts=accts=>{ACCTS=accts.map(a=>({id:a.id,n:a.name,s:String(a.name).replace(/\s*\.{2,}\s*\d+$/,'').trim()||a.name,m:a.mask||'',t:a.kind,o:a.shared?'joint':'mine',closed:a.closed,bal:a.balance_current==null?null:+a.balance_current,avail:a.balance_available==null?null:+a.balance_available,item:a.plaid_item_id,linked:!!a.plaid_account_id}));AC=Object.fromEntries(ACCTS.map(a=>[a.id,a]))};
+const setAccts=accts=>{ACCTS=accts.map(a=>({id:a.id,n:a.name,s:String(a.name).replace(/\s*\.{2,}\s*\d+$/,'').trim()||a.name,m:a.mask||'',t:a.kind,o:a.shared?'joint':'mine',closed:a.closed,bal:a.balance_current==null?null:+a.balance_current,avail:a.balance_available==null?null:+a.balance_available,item:a.plaid_item_id,linked:!!a.plaid_account_id,inst:a.institution||'',manual:!!a.manual,sub:a.subtype||'',upd:a.balance_updated||null}));AC=Object.fromEntries(ACCTS.map(a=>[a.id,a]))};
 async function loadAll(){
-  const[groups,cats,accts,rules,buds,views,txs,splits,conns]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
-    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[])]);
-  CONNS=conns;
+  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
+    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[])]);
+  CONNS=conns;HOLD=holds;HIST=hist;
   PG=groups.map(g=>[g.id,g.name,g.color||'#8892a6',g.icon||'']);
   CATS={};cats.forEach(c=>{CATS[c.id]={n:c.name,c:c.color||'#8892a6',p:c.group_id||'none',g:c.kind==='spend'?undefined:c.kind,i:c.icon||''}});
   CATS.uncat={n:'Uncategorized',c:'#9aa3b5',p:'sys',i:'❓'};
@@ -360,12 +377,12 @@ async function importCopilot(file){const out=$('#impout'),say=m=>{const o=$('#im
 /* ---------- charts ---------- */
 const uid=()=>Math.random().toString(36).slice(2,9);
 function drawLines(s,o){const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
-  const light=o.light,P={l:W<520?42:54,r:14,t:12,b:24},iw=W-P.l-P.r,ih=H-P.t-P.b;
+  const light=o.light,P=o.bare?{l:4,r:10,t:8,b:4}:{l:W<520?42:54,r:14,t:12,b:24},iw=W-P.l-P.r,ih=H-P.t-P.b;
   const all_=o.series.flatMap(x=>x.v.filter(v=>v!=null));if(!all_.length){s.innerHTML='';return}let lo=Math.min(...all_),hi=Math.max(...all_);if(o.zero)lo=Math.min(0,lo);
   if(hi===lo)hi=lo+1;const pd_=(hi-lo)*.1;hi+=pd_;if(!o.zero)lo-=pd_;
   const n=Math.max(...o.series.map(x=>x.v.length)),X=i=>P.l+(n<=1?iw/2:i*iw/(n-1)),Y=v=>P.t+ih-(v-lo)/(hi-lo)*ih;
   const gc=light?'stroke:rgba(255,255,255,.18)':'stroke:var(--line)',tc=light?'fill:rgba(255,255,255,.8)':'fill:var(--mute)';
-  let h='';for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);h+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y}" y2="${y}" style="${gc}"/><text x="${P.l-6}" y="${y+4}" text-anchor="end" font-size="11" style="${tc}">${esc(k$(v))}</text>`}
+  let h='';if(!o.bare)for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);h+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y}" y2="${y}" style="${gc}"/><text x="${P.l-6}" y="${y+4}" text-anchor="end" font-size="11" style="${tc}">${esc(k$(v))}</text>`}
   o.labels.forEach((l,i)=>{if(l)h+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="11" style="${tc}">${esc(l)}</text>`});
   o.series.forEach(sr=>{const pts=sr.v.map((v,i)=>v==null?null:[X(i),Y(v)]).filter(Boolean);if(!pts.length)return;const d='M'+pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L');
     if(sr.fill){const id='g'+uid();h+=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sr.c}" stop-opacity=".38"/><stop offset="1" stop-color="${sr.c}" stop-opacity="0"/></linearGradient></defs><path d="${d}L${pts.at(-1)[0]},${P.t+ih}L${pts[0][0]},${P.t+ih}Z" fill="url(#${id})"/>`}
@@ -385,6 +402,8 @@ const CH={home:s=>drawLines(s,{...D.home,light:true,zero:true}),
     const pts=d.net.map((v,i)=>[P.l+bw*i+bw/2,Y(v)]);
     h+=`<path d="M${pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L')}" fill="none" style="stroke:var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>`+(n<=13?pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" style="fill:var(--ink);stroke:var(--card)" stroke-width="2"/>`).join(''):'');
     s.innerHTML=h}};
+CH.inv=s=>drawLines(s,{...D.inv,light:true});CH.nw=s=>drawLines(s,{...D.nw,bare:true});
+CH.alloc=s=>{const keep=D.donut;D.donut=D.alloc;CH.donut(s);D.donut=keep};
 const ro=new ResizeObserver(es=>{for(const e of es)e.target._draw&&e.target._draw()});
 function mountCharts(){document.querySelectorAll('svg[data-chart]').forEach(s=>{s._draw=()=>CH[s.dataset.chart](s);ro.observe(s);s._draw()})}
 
@@ -396,7 +415,7 @@ const bar=(c,w)=>`<span class="meter"><i style="width:${w}%;background:linear-gr
 
 /* ---------- state ---------- */
 const F0=()=>({range:'all',from:'',to:'',cats:[],accts:[],tags:[],type:'all',min:'',max:'',review:false,amazon:false,split:false,owner:'all',rec:''});
-const S={tab:store.get('tab','dash'),cm:null,open:new Set(),q:'',sort:'date-desc',group:'none',f:F0(),cf:6,cfby:'grp',showN:120,view:null};
+const S={tab:store.get('tab','dash'),ir:store.get('ir','3m'),hall:false,cm:null,open:new Set(),q:'',sort:'date-desc',group:'none',f:F0(),cf:6,cfby:'grp',showN:120,view:null};
 let SH=null,EDIT=null,TMP={};
 
 /* ---------- budgets: top-level rows like Copilot (groups, plus categories with no group) ---------- */
@@ -440,7 +459,7 @@ function vDash(){
 ${sug.length?`<section class="card"><h2>Suggestions</h2>${sug.map(r=>`<div class="sug">${mbadge(r.cat,CATS[r.cat]?.c||'#2f79dc','lg')}<div><b>Track ${esc(r.m)}</b><div class="ts wrap2">Looks like a monthly bill, about ${money(r.avg)}. Add it to Recurrings?</div></div><div class="btns" style="grid-column:1/-1;margin-top:6px"><button class="btn sec" data-a="dismiss" data-v="${esc(r.m)}">Dismiss</button><button class="btn" data-a="track" data-v="${esc(r.m)}">Track</button></div></div>`).join('')}</section>`:''}
 <section class="card span"><div class="ch"><h2>Budgets</h2><button class="link" data-a="go" data-v="cats">Categories ›</button></div>
 ${bitems.length?`<div class="rings scroll">${bitems.map(i=>{const p=i.s/i.b,cls=pctCol(p),d=i.b-i.s;return`<button class="rbtn" data-a="itemgo" data-v="${esc(i.key)}">${ring(p,76,i.icon,cls,i.color)}<b class="${cls==='over'?'neg':''}">${money(Math.abs(d),Math.abs(d)<100)}</b><span class="ts">${d<0?'over':'left'}</span><span class="ts rname">${esc(i.name)}</span></button>`}).join('')}</div>`:'<p class="note">No budgets yet. Set them on the Categories page.</p>'}</section>
-<section class="card"><h2>Still to pay this month</h2>${recs.map(r=>`<div class="arow"><span class="tm rowi">${mbadge(r.cat,CATS[r.cat]?.c)}<span>${esc(r.label)}<span class="ts" style="display:block">Due around the ${ord(r.day)}</span></span></span><span></span><span class="ta">${money(r.amt)}</span></div>`).join('')||'<p class="note">All your recurring bills are paid for this month.</p>'}</section>
+${nwCard()}<section class="card"><h2>Still to pay this month</h2>${recs.map(r=>`<div class="arow"><span class="tm rowi">${mbadge(r.cat,CATS[r.cat]?.c)}<span>${esc(r.label)}<span class="ts" style="display:block">Due around the ${ord(r.day)}</span></span></span><span></span><span class="ta">${money(r.amt)}</span></div>`).join('')||'<p class="note">All your recurring bills are paid for this month.</p>'}</section>
 </div>`}
 
 /* ---------- CATEGORIES ---------- */
@@ -524,6 +543,7 @@ Object.assign(CICON,{
   'g:req':P_('M9 2h6v4H9zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4'),
   'g:in':P_('M12 3v12M7 10l5 5 5-5M5 21h14'),
   'g:sys':CICON.transfer});
+Object.assign(CICON,{'k:investment':P_('M3 17l6-6 4 4 8-8M15 7h6v6'),'k:retirement':P_('M3 18h18M6 18a6 6 0 0 1 12 0M12 7V4M5.6 10.6 3.8 8.8M18.4 10.6l1.8-1.8M8 21h8'),'k:crypto':C_(12,12,9)+P_('M9.5 7.5h3.8a2.2 2.2 0 0 1 0 4.5H9.5zM9.5 12h4.3a2.2 2.2 0 0 1 0 4.5H9.5zM9.5 7.5v9M11 6v1.5M11 16.5V18M13.5 6v1.5M13.5 16.5V18')});
 const ico=k=>CICON[k]?`<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">${CICON[k]}</svg>`:'';
 const mbadge=(k,c,cls='')=>`<span class="mb ${cls}" style="--c:${c}">${ico(k)||esc(String(k).replace('g:','').slice(0,1).toUpperCase())}</span>`;
 const catIcon=c=>CICON[c]?`<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">${CICON[c]}</svg>`:esc((CATS[c]?.n||'?').slice(0,1).toUpperCase());
@@ -605,22 +625,76 @@ function vAcct(){const st={};for(const t of T){const s=st[t.acct]||(st[t.acct]={
   return`<div class="grid two"><section class="card"><div class="ch"><h2>Connected banks</h2>${CONNS.length?'<button class="link" data-a="plaidsync">Sync now</button>':''}</div>
 ${CONNS.map(c=>`<div class="arow"><span class="tm wrap2">${esc(c.institution||'Bank')}${c.env==='sandbox'?'<span class="pill">Test bank</span>':''}${stat[c.status]?.[1]?'<span class="pill warn">'+esc(stat[c.status][0])+'</span>':''}<span class="ts wrap2" style="display:block">${esc(stat[c.status]?.[1]?c.error||'':stat[c.status]?.[0]||c.status)}${c.last_synced?' · synced '+esc(new Date(c.last_synced).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):''}</span></span>
 ${c.status==='needs_login'?`<button class="btn sec" data-a="plaidfix" data-v="${esc(c.item_id)}">Log in</button>`:'<span></span>'}<button class="link" data-a="plaidremove" data-v="${esc(c.item_id)}">Remove</button></div>`).join('')||'<p class="note">No banks connected yet.</p>'}
-<div class="btns"><button class="btn" data-a="plaidconnect">+ Connect a bank</button></div><p class="ts wrap2" id="plaidout" style="margin-top:8px"></p>
+<div class="btns"><button class="btn" data-a="plaidconnect">+ Connect a bank</button><button class="btn sec" data-a="plaidconnect" data-v="inv">+ Connect investments</button><button class="btn sec" data-a="manacct" data-v="new">+ Add by hand</button></div><p class="ts wrap2" id="plaidout" style="margin-top:8px"></p>
 <p class="note">Each bank login uses one of your 10 free Plaid connections, no matter how many accounts it has. Removing a test bank also deletes its fake transactions.</p></section>
 <section class="card"><div class="ch"><h2>Accounts</h2>${withBal.length?`<span class="ta">${money(nw,false)}</span>`:''}</div>${withBal.length?'<p class="ts">Net of the balances your connected banks report.</p>':''}
-${sorted.map(a=>{const s=st[a.id]||{n:0},b=shown(a);return`<div class="arow"><span class="tm">${esc(a.n)}${a.o==='joint'?'<span class="pill">Joint</span>':''}${a.linked?'<span class="pill">Live</span>':''}<span class="ts" style="display:block">${a.m?'••'+esc(a.m)+' · ':''}${esc(KINDN[a.t]||a.t)} · ${s.n.toLocaleString()} transactions${s.n?' · '+shortY(s.first)+' – '+shortY(s.last):''}</span></span>${b==null?'<span></span>':`<span class="ta ${b<0?'':'pos'}">${money(b)}</span>`}<button class="ib${a.o==='joint'?' on':''}" data-a="joint" data-v="${a.id}" aria-pressed="${a.o==='joint'}">Joint</button></div>`}).join('')||'<p class="note">No accounts yet.</p>'}</section>
+${sorted.map(a=>{const s=st[a.id]||{n:0},b=shown(a);return`<div class="arow"><span class="tm">${esc(a.n)}${a.o==='joint'?'<span class="pill">Joint</span>':''}${a.linked?'<span class="pill">Live</span>':''}<span class="ts" style="display:block">${a.m?'••'+esc(a.m)+' · ':''}${esc(KINDN[a.t]||a.t)} · ${s.n.toLocaleString()} transactions${s.n?' · '+shortY(s.first)+' – '+shortY(s.last):''}</span></span>${b==null?'<span></span>':`<span class="ta ${b<0?'':'pos'}">${money(b)}</span>`}${a.manual||isInv(a)?`<button class="ib" data-a="invacct" data-v="${a.id}">${a.manual?'Update':'View'}</button>`:''}<button class="ib${a.o==='joint'?' on':''}" data-a="joint" data-v="${a.id}" aria-pressed="${a.o==='joint'}">Joint</button></div>`}).join('')||'<p class="note">No accounts yet.</p>'}</section>
 <section class="card"><h2>Bring in history</h2><p>In Copilot: Settings → Account → Export your transactions. Then choose that file here.</p>
 <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Choose Copilot CSV<input type="file" accept=".csv,text/csv" data-c="impfile" hidden></label><p class="ts wrap2" id="impout" style="margin-top:10px"></p>
 <p class="note">Do this before connecting your real banks, so the bank connection can match its transactions to this history instead of adding them twice. Pending transactions are skipped, and importing the same file again won’t make duplicates.</p>
 <div class="btns"><button class="btn sec" data-a="signout">Sign out</button></div><p class="ts">Signed in as ${esc(USER?.email||'')}</p></section></div>`}
 
+/* ---------- INVESTMENTS + NET WORTH ---------- */
+const INVK=['investment','retirement','crypto'],isInv=a=>INVK.includes(a.t),owedK=a=>a&&(a.t==='credit'||a.t==='loan'),sgn=(a,v)=>owedK(a)?-v:+v,signBal=a=>a.bal==null?0:sgn(a,a.bal);
+const KCOL={investment:'#1fa39a',retirement:'#9b59d0',crypto:'#f2a33a',checking:'#2f79dc',savings:'#3aa0e8',credit:'#e2352b',loan:'#b0413e',property:'#8b6b4a',other:'#7d8aa6'};
+const ATYPE={equity:['Stocks','#3a7be0'],etf:['ETFs','#58aef0'],'mutual fund':['Funds','#9b59d0'],cryptocurrency:['Crypto','#f2a33a'],cash:['Cash','#7fc8a9'],'fixed income':['Bonds','#c2418c'],derivative:['Options','#e2352b'],other:['Other','#8892a6']};
+const IRANGES=[['1m','1M',30],['3m','3M',91],['1y','1Y',365],['all','All',1e5]];
+// Daily totals for a set of accounts: each account keeps its last known balance until it changes.
+function series(accts,days){const ids=new Set(accts.map(a=>a.id)),last={},raw=[];const rows=HIST.filter(h=>ids.has(h.account_id));
+  for(let i=0;i<rows.length;){const d=rows[i].date;while(i<rows.length&&rows[i].date===d){const h=rows[i];last[h.account_id]=sgn(AC[h.account_id],h.balance);i++}raw.push([d,{...last}])}
+  const t=ds(TODAY),cur={};for(const a of accts)if(a.bal!=null)cur[a.id]=signBal(a);raw.push([t,cur]);
+  const start=new Date(TODAY);start.setDate(start.getDate()-days);const first=raw[0][0],from=ds(start)>first?ds(start):first;
+  const out=[];let j=0,st={};for(let d=pd(from);ds(d)<=t;d.setDate(d.getDate()+1)){const k=ds(d);while(j<raw.length&&raw[j][0]<=k){st={...st,...raw[j][1]};j++}out.push([k,Object.values(st).reduce((x,y)=>x+y,0)])}
+  return out}
+const chartLabels=pts=>{const n=pts.length,want=4;return pts.map(([d],i)=>n<2?'':(i===0||i===n-1||i%Math.max(1,Math.round((n-1)/want))===0)&&(i<n-1-((n-1)/want)*.5||i===n-1)?(()=>{const x=pd(d);return n>400?MN[x.getMonth()]+' ’'+String(x.getFullYear()).slice(2):MN[x.getMonth()]+' '+x.getDate()})():'')};
+const kbadge=(k,cls='')=>mbadge('k:'+k,KCOL[k]||'#7d8aa6',cls);
+function holdingsFor(ids){return HOLD.filter(h=>ids.has(h.account_id))}
+function vInv(){const inv=ACCTS.filter(a=>isInv(a)&&!a.closed),btns=`<div class="btns"><button class="btn" data-a="plaidconnect" data-v="inv">+ Connect investments</button><button class="btn sec" data-a="manacct" data-v="new">+ Add by hand</button></div><p class="ts wrap2 plaidout" style="margin-top:8px"></p>`;
+  const help=`<section class="card"><h2>Connecting your accounts</h2><p class="note"><b>Robinhood, Principal 401(k):</b> use Connect investments.</p><p class="note"><b>Chase:</b> connect it once from the Accounts page with Connect a bank. That one login brings in your checking, cards and Chase investment account together. Connecting Chase twice would show those accounts twice.</p><p class="note"><b>Coinbase:</b> Plaid usually only sees Coinbase’s cash, not your coins. Add it by hand for now and update the balance when you want.</p><p class="note">If a 401(k) won’t connect, add it by hand too. Each login uses one of your 10 free Plaid connections.</p></section>`;
+  if(!inv.length)return`<section class="card hero"><div class="lbl">Investments</div><div class="mid" style="margin:6px 0">Connect your accounts</div><p class="sub">Brokerage, 401(k) and crypto. Balances and what you own update every day.</p>${btns}</section>${help}`;
+  const ids=new Set(inv.map(a=>a.id)),total=inv.reduce((x,a)=>x+signBal(a),0),rg=IRANGES.find(r=>r[0]===S.ir)||IRANGES[1];
+  const pts=series(inv,rg[2]),start=pts[0][1],chg=total-start,pct=start?chg/Math.abs(start):0,since=pts.length>1;
+  D.inv={series:[{v:pts.map(p=>p[1]),c:'#a6dcff',fill:true,end:true}],labels:chartLabels(pts)};
+  // allocation by what you own (accounts without holdings count by their type)
+  const hs=holdingsFor(ids),al={};for(const h of hs){const t=ATYPE[h.type]?h.type:'other';al[t]=(al[t]||0)+(+h.value||0)}
+  for(const a of inv){if(a.bal==null)continue;const hv=hs.filter(h=>h.account_id===a.id).reduce((x,h)=>x+(+h.value||0),0);const rest=a.bal-hv;if(Math.abs(rest)>1){const t=hv?'cash':a.t==='crypto'?'cryptocurrency':'other';al[t]=(al[t]||0)+rest}}
+  const alloc=Object.entries(al).filter(([,v])=>v>0.5).sort((a,b)=>b[1]-a[1]),at=alloc.reduce((x,[,v])=>x+v,0)||1;
+  D.alloc=alloc.map(([t,v])=>({v,c:ATYPE[t][1]}));
+  // holdings combined across accounts
+  const by={};for(const h of hs){const k=h.ticker||h.name;const x=by[k]||(by[k]={k,ticker:h.ticker,name:h.name,type:h.type,q:0,v:0,cb:0,hasCb:true,n:new Set()});x.q+=+h.quantity||0;x.v+=+h.value||0;if(h.cost_basis==null)x.hasCb=false;else x.cb+=+h.cost_basis;x.n.add(h.account_id)}
+  const list=Object.values(by).filter(x=>x.type!=='cash'&&Math.abs(x.v)>=.01).sort((a,b)=>b.v-a.v),showH=S.hall?list:list.slice(0,10);
+  const accts=[...inv].sort((a,b)=>signBal(b)-signBal(a)),fmtQ=v=>v>=100?v.toLocaleString('en-US',{maximumFractionDigits:2}):(+v.toPrecision(6)).toString();
+  return`<section class="card hero"><div style="text-align:center"><div class="lbl">Investments</div><div class="big">${money(total,false)}</div>
+<div class="sub">${since&&Math.abs(chg)>=.5?`<b class="${chg<0?'negl':'posl'}">${chg<0?'−':'+'}${money(Math.abs(chg),false)} (${(Math.abs(pct)*100).toFixed(1)}%)</b> ${rg[0]==='all'?'all time':'past '+rg[1].replace('M',' month').replace('1Y','year').replace(/^(\d) month$/,'$1 month').replace('3 month','3 months')}`:'Your chart starts today and adds a day each sync.'}</div></div>
+<div class="fig sm" style="margin-top:6px"><svg data-chart="inv" role="img" aria-label="Investment value over time"></svg></div>
+<div class="seg light" role="group" aria-label="Chart range">${IRANGES.map(([k,n])=>`<button class="segb${k===rg[0]?' on':''}" data-a="ir" data-v="${k}" aria-pressed="${k===rg[0]}">${n}</button>`).join('')}</div></section>
+<div class="grid two" style="margin-top:14px">
+<section class="card"><h2>Accounts</h2>${accts.map(a=>`<button class="arow" data-a="invacct" data-v="${a.id}"><span class="tm rowi">${kbadge(a.t)}<span>${esc(a.s)}<span class="ts" style="display:block">${esc([a.inst,KINDN[a.t]].filter(Boolean).join(' · '))}${a.manual?' · updated by hand':''}</span></span></span><span></span><span class="ta">${a.bal==null?'—':money(a.bal,false)}</span></button>`).join('')}${btns}</section>
+${alloc.length?`<section class="card"><h2>What it’s in</h2><div class="drow inv"><div class="donut"><svg data-chart="alloc" role="img" aria-label="Investments by type"></svg></div><div class="leg">${alloc.map(([t,v])=>`<div class="legr"><span class="dot" style="--c:${ATYPE[t][1]};border-radius:50%"></span><span class="tm">${ATYPE[t][0]}</span><span class="ts">${Math.round(v/at*100)}%</span><span class="ta">${money(v,false)}</span></div>`).join('')}</div></div></section>`:''}
+${list.length?`<section class="card span"><div class="ch"><h2>Holdings</h2><span class="ts">${list.length}</span></div>${showH.map(x=>{const g=x.hasCb&&x.cb?x.v-x.cb:null;return`<div class="hrow"><span class="tick" style="--c:${ATYPE[x.type]?.[1]||'#8892a6'}">${esc((x.ticker||x.name).slice(0,5))}</span><span class="tmid"><span class="tm">${esc(x.name)}</span><span class="ts">${fmtQ(x.q)} ${x.type==='cryptocurrency'?'coins':x.q===1?'share':'shares'}${x.n.size>1?' · '+x.n.size+' accounts':''}</span></span><span class="hv"><span class="ta">${money(x.v)}</span>${g==null?'':`<span class="ts ${g<0?'neg':'pos'}">${g<0?'−':'+'}${money(Math.abs(g))} (${(Math.abs(g)/x.cb*100).toFixed(1)}%)</span>`}</span></div>`}).join('')}${list.length>10?`<button class="link" data-a="hall">${S.hall?'Show fewer':'Show all '+list.length}</button>`:''}</section>`:''}
+</div>${help}`}
+function nwCard(){const ac=ACCTS.filter(a=>a.bal!=null&&!a.closed);if(!ac.length)return'';const assets=ac.filter(a=>!owedK(a)).reduce((x,a)=>x+a.bal,0),debts=ac.filter(owedK).reduce((x,a)=>x+a.bal,0),nw=assets-debts;
+  const pts=series(ac,91);D.nw={series:[{v:pts.map(p=>p[1]),c:'#58aef0',fill:true,end:true}],labels:pts.map(()=>'')};const ch=pts.length>1?nw-pts[0][1]:0;
+  return`<section class="card"><button class="ch" data-a="go" data-v="acct" style="width:100%;text-align:left"><h2>Net worth</h2><span class="link">Accounts ›</span></button><div class="nwrow"><div><div class="mid">${money(nw,false)}</div><div class="ts">${pts.length>1&&Math.abs(ch)>=1?`<b class="${ch<0?'neg':'pos'}">${ch<0?'−':'+'}${money(Math.abs(ch),false)}</b> in 3 months · `:''}Own ${money(assets,false)} · Owe ${money(debts,false)}</div></div></div><div class="fig xs"><svg data-chart="nw" role="img" aria-label="Net worth over the last 3 months"></svg></div></section>`}
+function shInvAcct(id){const a=AC[id];if(!a)return'';if(a.manual)return shManAcct(id);const hs=HOLD.filter(h=>h.account_id===id).sort((x,y)=>(+y.value||0)-(+x.value||0));
+  return`<div class="grab"></div><div class="shead">${kbadge(a.t,'lg')}<div><h3>${esc(a.s)}</h3><div class="ts">${esc([a.inst,KINDN[a.t],a.m?'••'+a.m:''].filter(Boolean).join(' · '))}</div></div><span class="ta">${a.bal==null?'—':money(a.bal,false)}</span></div>
+${hs.length?hs.map(h=>`<div class="hrow"><span class="tick" style="--c:${ATYPE[h.type]?.[1]||'#8892a6'}">${esc((h.ticker||h.name||'?').slice(0,5))}</span><span class="tmid"><span class="tm">${esc(h.name)}</span><span class="ts">${h.type==='cash'?'Cash':(+(+h.quantity).toPrecision(6))+' @ '+money(+h.price)}</span></span><span class="hv"><span class="ta">${money(+h.value||0)}</span>${h.cost_basis!=null&&h.type!=='cash'&&+h.cost_basis?(g=>`<span class="ts ${g<0?'neg':'pos'}">${g<0?'−':'+'}${money(Math.abs(g))}</span>`)(+h.value-h.cost_basis):''}</span></div>`).join(''):'<p class="note">No holdings reported for this account yet. They show up after the next sync.</p>'}
+<p class="ts" style="margin-top:10px">${a.upd?'Updated '+esc(new Date(a.upd).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):''}</p><div class="btns"><button class="btn sec" data-a="close">Close</button></div>`}
+const MANK={investment:'Investment / brokerage',retirement:'Retirement (401k, IRA)',crypto:'Crypto',savings:'Savings',checking:'Checking',property:'Property (house, car)',loan:'Loan',credit:'Credit card',other:'Other'};
+function shManAcct(id){const a=id&&id!=='new'?AC[id]:null;
+  return`<div class="grab"></div><h3>${a?esc(a.s):'Add an account by hand'}</h3><p class="note">For anything Plaid can’t connect, like Coinbase. Update the balance whenever you want; each update adds a point to your charts.</p>
+<label class="field"><span>Name</span><input id="ma_name" value="${esc(a?a.n:'')}" placeholder="Coinbase" autocomplete="off"></label>
+<div class="row2"><label class="field"><span>Type</span><select id="ma_kind">${opts(MANK,a?a.t:'crypto')}</select></label><label class="field"><span>Where</span><input id="ma_inst" value="${esc(a?a.inst:'')}" placeholder="Coinbase" autocomplete="off"></label></div>
+<label class="field"><span>${a&&owedK(a)?'Amount owed':'Balance today'}</span><input id="ma_bal" type="number" inputmode="decimal" step="0.01" value="${a&&a.bal!=null?esc(a.bal):''}" placeholder="0.00"></label><div class="err" id="maerr"></div>
+<div class="btns"><button class="btn" data-a="savemanacct" data-v="${a?a.id:'new'}">Save</button>${a?`<button class="btn sec" data-a="delmanacct" data-v="${a.id}">Delete account</button>`:''}<button class="btn sec" data-a="close">Cancel</button></div>`}
+
 /* ---------- Plaid ---------- */
 async function plaidCall(body){const{data,error}=await sb.functions.invoke('plaid',{body});if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
 function plaidScript(){return window.Plaid?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.plaid.com/link/v2/stable/link-initialize.js';s.onload=ok;s.onerror=()=>no(new Error('Couldn’t load Plaid. Check your connection.'));document.head.appendChild(s)})}
-async function openPlaid(itemId){const say=m=>{const o=$('#plaidout');if(o)o.textContent=m};
-  try{say('Opening Plaid…');const{link_token,env}=await plaidCall({action:'link',item_id:itemId||undefined});await plaidScript();
+async function openPlaid(itemId,kind){const say=m=>document.querySelectorAll('#plaidout,.plaidout').forEach(o=>o.textContent=m);
+  try{say('Opening Plaid…');const{link_token,env}=await plaidCall({action:'link',item_id:itemId||undefined,kind});await plaidScript();
     const h=window.Plaid.create({token:link_token,
-      onSuccess:async(public_token,meta)=>{try{if(itemId){say('Login fixed. Syncing…');await plaidCall({action:'sync'})}else{say('Saving the connection…');const r=await plaidCall({action:'exchange',public_token,institution:meta?.institution?.name||'Bank'});say(`Connected ${meta?.institution?.name||'your bank'} (${r.accounts} accounts). Pulling transactions; the full history can take a few minutes.`)}
+      onSuccess:async(public_token,meta)=>{try{if(itemId){say('Login fixed. Syncing…');await plaidCall({action:'sync'})}else{say('Saving the connection…');const r=await plaidCall({action:'exchange',public_token,institution:meta?.institution?.name||'Bank',kind});say(`Connected ${meta?.institution?.name||'your bank'} (${r.accounts} accounts). ${kind==='inv'?'Pulling balances and holdings; this can take a minute.':'Pulling transactions; the full history can take a few minutes.'}`)}
         await reload();setTimeout(reload,6000);setTimeout(reload,20000)}catch(e){say('Couldn’t finish: '+e.message)}},
       onExit:(err)=>{say(err?('Plaid closed: '+(err.display_message||err.error_message||err.error_code||'')):'')}});
     h.open();if(env==='sandbox')toast('Test mode: use username user_good and password pass_good')}catch(e){say('Couldn’t start Plaid: '+e.message)}}
@@ -706,14 +780,14 @@ function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
 <div class="ts pickfor">${esc(t.merchant)} · ${money(Math.abs(t.amt))}</div></div>
 <div class="picklist">${ks.map(k=>`<button class="pickrow${k===t.cat?' on':''}" data-a="pickset" data-v="${esc(k)}" data-s="${esc((CATS[k].n+' '+(PGN[CATS[k].p]?.[1]||'')).toLowerCase())}">${mbadge(k,CATS[k].c)}<span class="tm">${esc(CATS[k].n)}</span>${k===t.cat?'<span class="pchk" aria-label="Current">✓</span>':''}</button>`).join('')}<p class="note" id="picknone" hidden>No category matches that.</p></div>`}
 function pickFilter(v){const q=String(v||'').trim().toLowerCase();let any=0;document.querySelectorAll('.pickrow').forEach(r=>{const ok=!q||r.dataset.s.includes(q);r.hidden=!ok;if(ok)any++});const nn=$('#picknone');if(nn)nn.hidden=!!any}
-const SHEETS={pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
+const SHEETS={invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
 function openSheet(type,id){SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0}
 function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
 function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
 
 /* ---------- render ---------- */
-const PAGES=[['tx','Transactions'],['dash','Dashboard'],['cats','Categories'],['rec','Recurrings'],['cf','Cash flow'],['acct','Accounts'],['rules','Rules']];
-const VIEWR={tx:vTx,dash:vDash,cats:vCats,rec:vRec,cf:vCF,acct:vAcct,rules:vRules};
+const PAGES=[['tx','Transactions'],['dash','Dashboard'],['cats','Categories'],['rec','Recurrings'],['cf','Cash flow'],['inv','Investments'],['acct','Accounts'],['rules','Rules']];
+const VIEWR={tx:vTx,dash:vDash,cats:vCats,rec:vRec,cf:vCF,inv:vInv,acct:vAcct,rules:vRules};
 function shell(){if($('#pg-dash'))return;$('#pills').innerHTML='<span class="pill-glow" id="glow" aria-hidden="true"></span>'+PAGES.map(([k,n])=>`<button class="pill-b" data-a="go" data-v="${k}">${n}</button>`).join('');
   $('#pager').innerHTML=PAGES.map(([k,n])=>`<section class="page" id="pg-${k}" aria-label="${n}"><div class="wrap"></div></section>`).join('');
   let raf=0,pt;$('#pager').addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;syncPills()});clearTimeout(pt);pt=setTimeout(()=>{if(Date.now()<LOCK)return;const p=$('#pager'),k=PAGES[Math.round(p.scrollLeft/p.clientWidth)]?.[0];if(k&&k!==S.tab){S.tab=k;store.set('tab',k)}},90)},{passive:true});
@@ -747,7 +821,7 @@ const ACT={
   savebud:async key=>{const v=$('#budv').value;if(v===''||!(+v>=0)){$('#buderr').textContent='Enter an amount.';return}try{await q(sb.from('money_budgets').upsert({owner:USER.id,category_id:key,amount:+v,rollover:false},{onConflict:'owner,category_id'}));BUD[key]={a:+v,roll:false};closeSheet();recalc();toast('Budget saved')}catch(e){fail(e)}},
   delbud:async key=>{try{await q(sb.from('money_budgets').delete().eq('category_id',key));delete BUD[key];closeSheet();recalc();toast('Budget removed')}catch(e){fail(e)}},
   recgo:l=>goTx({rec:l}),
-  plaidconnect:()=>openPlaid(),plaidfix:v=>openPlaid(v),
+  plaidconnect:v=>openPlaid(null,v==='inv'?'inv':undefined),plaidfix:v=>openPlaid(v),
   plaidsync:async(v,b)=>{b.textContent='Syncing…';try{const r=await plaidCall({action:'sync'});const t=Object.values(r.results||{});const n=t.reduce((a,x)=>a+(x.added||0),0),m=t.reduce((a,x)=>a+(x.matched||0),0);await reload();toast(`Synced: ${n} new${m?', '+m+' matched to your history':''}`)}catch(e){toast('Sync failed: '+e.message);b.textContent='Sync now'}},
   plaidremove:async(v,b)=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to remove';return}b.textContent='Removing…';try{await plaidCall({action:'remove',item_id:v});await reload();toast('Bank removed')}catch(e){toast('Couldn’t remove: '+e.message)}},
   dismiss:m=>{DISMISSED=[...new Set([...DISMISSED,m])];store.set('dismissed',DISMISSED);render()},
@@ -755,6 +829,15 @@ const ACT={
   untrack:async l=>{const ids=T.filter(t=>t.recurring===l).map(t=>t.id);try{await dbUpdateTx(ids,{recurring:null});localPatch(ids,{recurring:null});recalc();toast('Stopped tracking')}catch(e){fail(e)}},
   signout:async()=>{try{await sb.auth.signOut()}catch(e){}showLogin()},
   tx:v=>{TMP={};openSheet('tx',v)},
+  ir:v=>{S.ir=v;store.set('ir',v);render()},hall:()=>{S.hall=!S.hall;render()},
+  invacct:v=>openSheet('invacct',v),manacct:v=>openSheet('manacct',v),
+  savemanacct:async v=>{const name=$('#ma_name').value.trim(),kind=$('#ma_kind').value,inst=$('#ma_inst').value.trim(),bv=$('#ma_bal').value;
+    if(!name){$('#maerr').textContent='Give it a name.';$('#ma_name').focus();return}if(bv===''||isNaN(+bv)){$('#maerr').textContent='Enter the balance.';$('#ma_bal').focus();return}
+    const row={name,kind,institution:inst||null,balance_current:Math.abs(+bv),balance_available:null,balance_updated:new Date().toISOString(),manual:true};
+    try{let id=v;if(v==='new'){const d=await q(sb.from('money_accounts').insert({...row,owner:USER.id}).select().single());id=d.id}else await q(sb.from('money_accounts').update(row).eq('id',v));
+      await q(sb.from('money_balance_history').upsert({owner:USER.id,account_id:id,date:ds(TODAY),balance:Math.abs(+bv)},{onConflict:'account_id,date'}));closeSheet();await reload();toast(v==='new'?'Account added':'Balance updated')}catch(e){fail(e)}},
+  delmanacct:async(v,b)=>{if(T.some(t=>t.acct===v)){$('#maerr').textContent='This account has transactions, so it can’t be deleted here.';return}if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to delete';return}
+    try{await q(sb.from('money_accounts').delete().eq('id',v));closeSheet();await reload();toast('Account deleted')}catch(e){fail(e)}},
   pickcat:v=>{const t=TB[v];if(!t)return;TMP={};if(t.split){openSheet('tx',v);return}openSheet('pick',v);const i=$('#catq');if(i)i.focus({preventScroll:true})},
   pickset:async k=>{const id=SH&&SH.id,t=TB[id];closeSheet();if(!t||!CATS[k]||(k===t.cat&&!t.split))return;
     if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}

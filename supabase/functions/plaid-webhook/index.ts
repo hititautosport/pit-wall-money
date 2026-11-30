@@ -24,6 +24,9 @@ Deno.serve(async (req) => {
   if (webhook_type === "TRANSACTIONS" && ["SYNC_UPDATES_AVAILABLE", "INITIAL_UPDATE", "HISTORICAL_UPDATE", "DEFAULT_UPDATE"].includes(webhook_code)) {
     // @ts-ignore EdgeRuntime is provided by Supabase
     EdgeRuntime.waitUntil(syncItem(item_id).catch((e) => markError(item_id, e)));
+  } else if ((webhook_type === "HOLDINGS" || webhook_type === "INVESTMENTS_TRANSACTIONS") && webhook_code === "DEFAULT_UPDATE") {
+    // @ts-ignore EdgeRuntime is provided by Supabase
+    EdgeRuntime.waitUntil(syncItem(item_id).catch((e) => markError(item_id, e)));
   } else if (webhook_type === "ITEM") {
     if (["PENDING_EXPIRATION", "PENDING_DISCONNECT"].includes(webhook_code) || (webhook_code === "ERROR" && body.error?.error_code === "ITEM_LOGIN_REQUIRED")) {
       await admin.from("money_connections").update({ status: "needs_login", error: "Your bank needs you to log in again." }).eq("item_id", item_id);

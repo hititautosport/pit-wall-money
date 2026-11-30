@@ -28,7 +28,8 @@ Deno.serve(async (req) => {
     if (body.action === "link") {
       const req: Record<string, unknown> = { client_name: "Faux Pilot", user: { client_user_id: user.id }, country_codes: ["US"], language: "en", webhook: WEBHOOK_URL };
       if (body.item_id) req.access_token = (await own(body.item_id)).access_token; // fix a login (update mode)
-      else { req.products = ["transactions"]; req.transactions = { days_requested: 730 }; }
+      else if (body.kind === "inv") req.products = ["investments"]; // brokerages, 401(k)s, crypto
+      else { req.products = ["transactions"]; req.optional_products = ["investments"]; req.transactions = { days_requested: 730 }; }
       const r = await plaid("/link/token/create", req);
       return json({ link_token: r.link_token, env: PLAID_ENV });
     }
@@ -36,12 +37,12 @@ Deno.serve(async (req) => {
     if (body.action === "exchange") {
       const ex = await plaid("/item/public_token/exchange", { public_token: body.public_token });
       const institution = String(body.institution || "Bank").slice(0, 80);
-      const { error: e1 } = await admin.from("money_plaid_items").upsert({ item_id: ex.item_id, owner: user.id, access_token: ex.access_token, institution, env: PLAID_ENV });
+      const { error: e1 } = await admin.from("money_plaid_items").upsert({ item_id: ex.item_id, owner: user.id, access_token: ex.access_token, institution, env: PLAID_ENV, has_tx: body.kind !== "inv", has_inv: body.kind === "inv" ? true : null });
       if (e1) throw e1;
       const { error: e2 } = await admin.from("money_connections").upsert({ item_id: ex.item_id, owner: user.id, institution, env: PLAID_ENV, status: "syncing" });
       if (e2) throw e2;
       const acc = await plaid("/accounts/get", { access_token: ex.access_token });
-      await linkAccounts(user.id, ex.item_id, acc.accounts || []);
+      await linkAccounts(user.id, ex.item_id, acc.accounts || [], institution);
       // pull what's ready now; Plaid's webhook brings the rest of the history as it arrives
       // @ts-ignore EdgeRuntime is provided by Supabase
       EdgeRuntime.waitUntil(syncItem(ex.item_id).catch((e) => markError(ex.item_id, e)));
@@ -70,7 +71,10 @@ Deno.serve(async (req) => {
         const drop = ids.filter((id) => !keep.has(id));
         if (drop.length) await admin.from("money_accounts").delete().in("id", drop);
       }
-      if (ids.length) await admin.from("money_accounts").update({ plaid_account_id: null, plaid_item_id: null }).in("id", ids);
+      if (ids.length) {
+        await admin.from("money_holdings").delete().in("account_id", ids);
+        await admin.from("money_accounts").update({ plaid_account_id: null, plaid_item_id: null }).in("id", ids);
+      }
       await admin.from("money_connections").delete().eq("item_id", it.item_id);
       await admin.from("money_plaid_items").delete().eq("item_id", it.item_id);
       return json({ ok: true });
