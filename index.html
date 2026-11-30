@@ -235,6 +235,13 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .brand{cursor:pointer}
 .calcout .ts,.tog .ts{white-space:normal;overflow:visible;text-overflow:clip}
 .retsel>span{white-space:nowrap;flex:none;display:inline;width:auto;font-size:18px}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.sw{position:relative;width:38px;height:38px;border-radius:50%;border:0;padding:0;cursor:pointer;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--c) 55%,#fff),var(--c) 60%,color-mix(in srgb,var(--c) 75%,#000));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.25)}
+.sw.on{outline:3px solid var(--ink);outline-offset:3px}
+.sw.pick{display:inline-grid;place-items:center;overflow:hidden;color:#fff;font:800 20px inherit}
+.sw.pick:not(.on){background:conic-gradient(#e5483b,#f28c28,#e7b42c,#2bb673,#36c2c2,#2f79dc,#a35de0,#e93fb3,#e5483b)}
+.sw.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+.sw.pick span{pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.5)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -867,9 +874,18 @@ function shView(){return`<div class="grab"></div><h3>Save this view</h3><p class
 <label class="field"><span>Name</span><input id="vname" placeholder="e.g. Mustang parts this year"></label><div class="btns"><button class="btn" data-a="dosaveview">Save view</button><button class="btn sec" data-a="close">Cancel</button></div>
 ${VIEWS.length?'<h4 style="margin-top:18px">Your saved views</h4>'+VIEWS.map((v,i)=>`<div class="arow"><span class="tm">${esc(v.name)}</span><span></span><button class="link" data-a="delview" data-v="${i}">Delete</button></div>`).join(''):''}`}
 function shBudOne(key){const isG=key.startsWith('grp:'),g=isG?key.slice(4):null,name=isG?(PGN[g]?.[1]||g):CATS[key]?.n||key,b=BUD[key],kids=isG?Object.keys(CATS).filter(c=>CATS[c].p===g):[],sum=kids.reduce((a,c)=>a+(BUD[c]?.a||0),0);
-  return`<div class="grab"></div><h3>${esc(name)} budget</h3><label class="field"><span>Monthly amount</span><input id="budv" type="number" inputmode="decimal" step="1" value="${b?esc(b.a):''}" placeholder="${sum?esc(sum):'0'}"></label>
+  const cur=(isG?PGN[g]?.[2]:CATS[key]?.c)||'#8892a6',kidsOn=TMP.colkids!==false;
+  return`<div class="grab"></div><h3>${esc(name)}</h3><label class="field"><span>Monthly budget</span><input id="budv" type="number" inputmode="decimal" step="1" value="${b?esc(b.a):''}" placeholder="${sum?esc(sum):'0'}"></label>
 ${isG?`<p class="note">This sets one number for the whole group.${sum?' Its categories\' own budgets add up to '+money(sum,false)+'.':''}</p>`:''}<div class="err" id="buderr"></div>
+<div class="field"><span>Color</span><div class="swatches">${PAL.map(c=>`<button class="sw${cur.toLowerCase()===c?' on':''}" style="--c:${c}" data-a="setcolor" data-v="${esc(key)}|${c}" aria-label="Color ${c}" aria-pressed="${cur.toLowerCase()===c}"></button>`).join('')}<label class="sw pick${PAL.includes(cur.toLowerCase())?'':' on'}" style="--c:${cur}" aria-label="Pick any color"><input type="color" data-c="colorpick" data-k="${esc(key)}" value="${esc(cur)}"><span aria-hidden="true">+</span></label></div>
+${isG&&kids.length?`<label class="tog" style="margin:10px 0 0"><input type="checkbox" data-c="colkids"${kidsOn?' checked':''}><span>Use it for its ${kids.length} categories too<span class="ts" style="display:block">Like Copilot, where a group and its categories share a color.</span></span></label>`:''}<p class="ts" style="margin-top:6px">Colors save as soon as you tap one.</p></div>
 <div class="btns"><button class="btn" data-a="savebud" data-v="${esc(key)}">Save</button>${b?`<button class="btn sec" data-a="delbud" data-v="${esc(key)}">Remove budget</button>`:''}<button class="btn sec" data-a="close">Cancel</button></div>`}
+const PAL=['#2bb673','#36c2c2','#58aef0','#2f79dc','#1b3f9c','#a35de0','#c13ee0','#e93fb3','#e5483b','#f28c28','#e7b42c','#a8672e','#8e95a3','#5b6372'];
+async function setColor(key,c){if(!/^#[0-9a-f]{6}$/i.test(c))return;const isG=key.startsWith('grp:'),g=isG?key.slice(4):null;
+  try{if(isG){await q(sb.from('money_groups').update({color:c}).eq('id',g));const e=PG.find(x=>x[0]===g);if(e)e[2]=c;
+      if(TMP.colkids!==false){const ks=Object.keys(CATS).filter(k=>CATS[k].p===g&&k!=='uncat');if(ks.length){await q(sb.from('money_categories').update({color:c}).in('id',ks));ks.forEach(k=>CATS[k].c=c)}}}
+    else{await q(sb.from('money_categories').update({color:c}).eq('id',key));if(CATS[key])CATS[key].c=c}
+    recalc()}catch(e){fail(e)}}
 function catUse(){const n={};for(const t of T)if(t.cat&&t.cat!=='uncat')n[t.cat]=(n[t.cat]||0)+1;return n}
 function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
   const ks=Object.keys(CATS).filter(k=>k!=='uncat').sort((a,b)=>(n[b]||0)-(n[a]||0)||CATS[a].n.localeCompare(CATS[b].n));
@@ -926,6 +942,7 @@ const ACT={
   untrack:async l=>{const ids=T.filter(t=>t.recurring===l).map(t=>t.id);try{await dbUpdateTx(ids,{recurring:null});localPatch(ids,{recurring:null});recalc();toast('Stopped tracking')}catch(e){fail(e)}},
   signout:async()=>{try{await sb.auth.signOut()}catch(e){}showLogin()},
   tx:v=>{TMP={};openSheet('tx',v)},
+  setcolor:v=>{const i=v.lastIndexOf('|');setColor(v.slice(0,i),v.slice(i+1))},
   ir:v=>{S.ir=v;store.set('ir',v);render()},
   setsec:v=>{S.set=S.set===v?null:v;render()},grow:v=>{setPref('grow',v);render()},backup:()=>backupCSV(),hall:()=>{S.hall=!S.hall;render()},
   invacct:v=>openSheet('invacct',v),manacct:v=>openSheet('manacct',v),
@@ -986,7 +1003,7 @@ const ACT={
   copyrules:()=>{const txt=JSON.stringify(RULES.map(r=>({name:r.name,on:r.on,match:r.match,conds:r.conds,act:r.act})),null,1);$('#imp').value=txt;
     try{navigator.clipboard.writeText(txt).then(()=>toast('Rules copied'),()=>toast('Copy blocked. The rules are in the box below.'))}catch(e){toast('Copy blocked. The rules are in the box below.')}}
 };
-const CHG={bday:v=>{saveProfile({birthday:v||null});render()},
+const CHG={colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colkids=el.checked},bday:v=>{saveProfile({birthday:v||null});render()},
   pref:(v,el)=>{const k=el.dataset.k,n=el.type==='number'||k==='retire_age';setPref(k,v===''?null:n?+v:v);render()},
   prefb:(v,el)=>{setPref(el.dataset.k,el.checked);applyPrefs();render()},
   sort:v=>{S.sort=v;S.view=null;S.showN=120;renderList()},group:v=>{S.group=v;S.view=null;renderList()},
