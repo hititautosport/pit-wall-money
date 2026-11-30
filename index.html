@@ -184,6 +184,21 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .mb.xl{width:48px;height:48px;border-radius:14px;margin-bottom:4px}.mb.xl .ci{width:26px;height:26px}
 .rowi{display:flex!important;align-items:center;gap:10px}.rowi>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ring .ci{stroke-width:2.2}
+#sheet[data-t=pick]{align-items:flex-start;padding-top:calc(env(safe-area-inset-top) + 10px)}
+#sheet[data-t=pick] .panel{height:min(640px,calc(var(--vvh,100dvh) - env(safe-area-inset-top) - 20px));max-height:none;padding:0 0 calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;overflow:hidden}
+.pickhead{padding:14px 14px 8px;border-bottom:1px solid var(--line);flex:none}
+.srch{display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--line) 45%,transparent);border-radius:12px;padding:0 6px 0 12px}
+.srch .ci{width:20px;height:20px;opacity:.7;flex:none}
+.srch input{flex:1;min-width:0;border:0;background:transparent;font-size:17px;padding:12px 0;color:inherit;outline:none;box-shadow:none}
+.srch .link{flex:none;padding:8px}
+.pickfor{margin:8px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.picklist{overflow:auto;-webkit-overflow-scrolling:touch;padding:4px 8px;flex:1}
+.pickrow{display:flex;align-items:center;gap:12px;width:100%;padding:9px 8px;border:0;background:none;color:inherit;text-align:left;border-radius:12px;font:inherit;cursor:pointer}
+.pickrow:active,.pickrow.on{background:color-mix(in srgb,#58aef0 16%,transparent)}
+.pickrow .tm{flex:1;font-size:17px}
+.pickrow[hidden]{display:none}
+.pchk{color:#58aef0;font-weight:800;font-size:18px}
+.tapb{cursor:pointer;transition:transform .12s}.tapb:active{transform:scale(.9)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -549,7 +564,7 @@ const GK={day:t=>[t.date,dLabel(t.date)],week:t=>{const d=pd(t.date);d.setDate(d
 const SORTF={'date-desc':(a,b)=>b.date.localeCompare(a.date),'date-asc':(a,b)=>a.date.localeCompare(b.date),'amt-desc':(a,b)=>a.view-b.view,'amt-asc':(a,b)=>b.view-a.view,'abs-desc':(a,b)=>Math.abs(b.view)-Math.abs(a.view),merch:(a,b)=>a.merchant.localeCompare(b.merchant),cat:(a,b)=>CATS[a.gcat].n.localeCompare(CATS[b.gcat].n),acct:(a,b)=>acctS(a.acct).localeCompare(acctS(b.acct))};
 function txRow(t){const cs=[...new Set(t.lines.map(l=>l.cat))],multi=cs.length>1,c=CATS[t.gcat||t.pcat];
   const sub=multi&&!S.f.cats.length?'Split: '+cs.map(x=>CATS[x].n).slice(0,3).join(', '):t.cat==='uncat'&&t.exclude?'Hidden':c.n;
-  return`<button class="tx${t.exclude?' ex':''}" data-a="tx" data-v="${t.id}"><span class="badge" style="--c:${multi&&!S.f.cats.length?'#2f79dc':c.c}" title="${esc(multi&&!S.f.cats.length?'Split':c.n)}">${multi&&!S.f.cats.length?SPLITICON:catIcon(t.gcat||t.pcat)}</span><span class="tmid"><span class="tm">${esc(t.merchant)}${t.split?'<span class="pill">Split</span>':''}</span><span class="ts">${esc(sub)} · ${esc(acctS(t.acct))} · ${shortD(t.date)}${t.tags.map(x=>` <span class="pill">${esc(x)}</span>`).join('')}</span></span>${amt(t.view)}</button>`}
+  return`<button class="tx${t.exclude?' ex':''}" data-a="tx" data-v="${t.id}"><span class="badge tapb" data-a="pickcat" data-v="${t.id}" role="button" aria-label="Change category" style="--c:${multi&&!S.f.cats.length?'#2f79dc':c.c}" title="${esc(multi&&!S.f.cats.length?'Split':c.n)}">${multi&&!S.f.cats.length?SPLITICON:catIcon(t.gcat||t.pcat)}</span><span class="tmid"><span class="tm">${esc(t.merchant)}${t.split?'<span class="pill">Split</span>':''}</span><span class="ts">${esc(sub)} · ${esc(acctS(t.acct))} · ${shortD(t.date)}${t.tags.map(x=>` <span class="pill">${esc(x)}</span>`).join('')}</span></span>${amt(t.view)}</button>`}
 function renderList(){const el=$('#txlist');if(!el)return;const list=filtered().sort((a,b)=>SORTF[S.sort](a,b)||b.date.localeCompare(a.date));
   const out=list.filter(t=>t.view<0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0),inn=list.filter(t=>t.view>0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0);
   let h=`<div class="sumline"><span>${list.length.toLocaleString()} transaction${list.length===1?'':'s'}</span><span>Out ${money(-out,false)} · In ${money(inn,false)}</span></div>`,shown=0;
@@ -684,9 +699,16 @@ function shBudOne(key){const isG=key.startsWith('grp:'),g=isG?key.slice(4):null,
   return`<div class="grab"></div><h3>${esc(name)} budget</h3><label class="field"><span>Monthly amount</span><input id="budv" type="number" inputmode="decimal" step="1" value="${b?esc(b.a):''}" placeholder="${sum?esc(sum):'0'}"></label>
 ${isG?`<p class="note">This sets one number for the whole group.${sum?' Its categories\' own budgets add up to '+money(sum,false)+'.':''}</p>`:''}<div class="err" id="buderr"></div>
 <div class="btns"><button class="btn" data-a="savebud" data-v="${esc(key)}">Save</button>${b?`<button class="btn sec" data-a="delbud" data-v="${esc(key)}">Remove budget</button>`:''}<button class="btn sec" data-a="close">Cancel</button></div>`}
-const SHEETS={budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
-function openSheet(type,id){SH={type,id};$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0}
-function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='rule')updatePreview()}
+function catUse(){const n={};for(const t of T)if(t.cat&&t.cat!=='uncat')n[t.cat]=(n[t.cat]||0)+1;return n}
+function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
+  const ks=Object.keys(CATS).filter(k=>k!=='uncat').sort((a,b)=>(n[b]||0)-(n[a]||0)||CATS[a].n.localeCompare(CATS[b].n));
+  return`<div class="pickhead"><div class="srch"><svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="catq" data-i="catq" type="search" placeholder="Search categories" aria-label="Search categories" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" value="${esc(TMP.cq||'')}"><button class="link" data-a="close">Cancel</button></div>
+<div class="ts pickfor">${esc(t.merchant)} · ${money(Math.abs(t.amt))}</div></div>
+<div class="picklist">${ks.map(k=>`<button class="pickrow${k===t.cat?' on':''}" data-a="pickset" data-v="${esc(k)}" data-s="${esc((CATS[k].n+' '+(PGN[CATS[k].p]?.[1]||'')).toLowerCase())}">${mbadge(k,CATS[k].c)}<span class="tm">${esc(CATS[k].n)}</span>${k===t.cat?'<span class="pchk" aria-label="Current">✓</span>':''}</button>`).join('')}<p class="note" id="picknone" hidden>No category matches that.</p></div>`}
+function pickFilter(v){const q=String(v||'').trim().toLowerCase();let any=0;document.querySelectorAll('.pickrow').forEach(r=>{const ok=!q||r.dataset.s.includes(q);r.hidden=!ok;if(ok)any++});const nn=$('#picknone');if(nn)nn.hidden=!!any}
+const SHEETS={pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
+function openSheet(type,id){SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0}
+function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
 function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
 
 /* ---------- render ---------- */
@@ -732,7 +754,11 @@ const ACT={
   track:async m=>{const ids=T.filter(t=>t.merchant===m).map(t=>t.id);try{await dbUpdateTx(ids,{recurring:m});localPatch(ids,{recurring:m});recalc();toast('Tracking '+m)}catch(e){fail(e)}},
   untrack:async l=>{const ids=T.filter(t=>t.recurring===l).map(t=>t.id);try{await dbUpdateTx(ids,{recurring:null});localPatch(ids,{recurring:null});recalc();toast('Stopped tracking')}catch(e){fail(e)}},
   signout:async()=>{try{await sb.auth.signOut()}catch(e){}showLogin()},
-  tx:v=>{TMP={};openSheet('tx',v)},close:()=>closeSheet(),
+  tx:v=>{TMP={};openSheet('tx',v)},
+  pickcat:v=>{const t=TB[v];if(!t)return;TMP={};if(t.split){openSheet('tx',v);return}openSheet('pick',v);const i=$('#catq');if(i)i.focus({preventScroll:true})},
+  pickset:async k=>{const id=SH&&SH.id,t=TB[id];closeSheet();if(!t||!CATS[k]||(k===t.cat&&!t.split))return;
+    if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}
+    saveTx(id,{category_id:k,manual_category:true});toast(t.merchant+' → '+CATS[k].n)},close:()=>closeSheet(),
   filters:()=>openSheet('filters'),clearf:()=>{S.f=F0();S.q='';afterF()},
   view:k=>{const v=k[0]==='p'?PRESETS[+k.slice(1)]:VIEWS[+k.slice(1)];if(!v)return;S.f={...F0(),...clone(v.s.f||{})};S.sort=v.s.sort||'date-desc';S.group=v.s.group||'none';S.q=v.s.q||'';S.showN=120;S.view=k;render()},
   saveview:()=>openSheet('saveview'),
@@ -791,12 +817,15 @@ const CHG={
   budroll:async(v,el)=>{const c=el.dataset.k;if(!BUD[c])return;try{await q(sb.from('money_budgets').update({rollover:el.checked}).eq('category_id',c));BUD[c].roll=el.checked;recalc()}catch(e){fail(e)}},
   splitcat:(v,el)=>{TMP.split[+el.dataset.k].cat=v},
   impfile:(v,el)=>{const f=el.files&&el.files[0];if(f)importCopilot(f);el.value=''}};
-const LIVE={
+const LIVE={catq:v=>{TMP.cq=v;pickFilter(v)},
   rname:v=>{EDIT.name=v},rtags:v=>{EDIT.act.tags=v},rren:v=>{EDIT.act.rename=v},
   cv:(v,el)=>{EDIT.conds[+el.dataset.k].v=v;updatePreview()},cv2:(v,el)=>{EDIT.conds[+el.dataset.k].v2=v;updatePreview()},
   splitamt:(v,el)=>{TMP.split[+el.dataset.k].amt=v;const t=TB[SH.id],tot=Math.abs(t.amt),used=TMP.split.reduce((s,x)=>s+(+x.amt||0),0);$('#splitleft').textContent=`${money(tot-used)} left to assign of ${money(tot)}`}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const f=ACT[b.dataset.a];if(f){e.preventDefault();f(b.dataset.v,b,e)}});
 document.addEventListener('change',e=>{const el=e.target.closest('[data-c]');if(!el)return;const f=CHG[el.dataset.c];if(f)f(el.value,el)});
+document.addEventListener('keydown',e=>{if(e.target.id==='catq'&&e.key==='Enter'){e.preventDefault();const r=[...document.querySelectorAll('.pickrow')].find(x=>!x.hidden);if(r)r.click()}});
+// Keep the picker above the phone keyboard
+if(window.visualViewport){const vv=()=>document.documentElement.style.setProperty('--vvh',visualViewport.height+'px');visualViewport.addEventListener('resize',vv);vv()}
 let qt;document.addEventListener('input',e=>{const el=e.target;if(el.id==='q'){S.q=el.value;S.view=null;S.showN=120;clearTimeout(qt);qt=setTimeout(renderList,140);return}const k=el.dataset&&el.dataset.i;if(k&&LIVE[k])LIVE[k](el.value,el)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&SH)closeSheet();if(!SH&&USER&&/Arrow(Left|Right)/.test(e.key)&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){const i=PAGES.findIndex(p=>p[0]===S.tab)+(e.key==='ArrowRight'?1:-1);if(PAGES[i])go(PAGES[i][0])}if(e.key==='Enter'&&e.target.id==='newtag'){e.preventDefault();ACT.addtag()}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='lf')return;e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;b.textContent='Signing in…';
