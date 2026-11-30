@@ -249,6 +249,10 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .alhead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start}.alhead b{font-size:17px}
 .pill.okp{background:color-mix(in srgb,#2bb673 22%,transparent);color:light-dark(#137a49,#8fe0b8)}
 .pushbox{margin:16px 0;padding:14px;border-radius:14px;background:color-mix(in srgb,#58aef0 10%,transparent);border:1px solid var(--line)}.pushbox>b{font-size:16px}
+.tx.needs{background:linear-gradient(90deg,color-mix(in srgb,#e5483b 18%,transparent),color-mix(in srgb,#e5483b 6%,transparent));box-shadow:inset 3px 0 0 #e5483b;border-radius:10px}
+.tx.needs .badge{outline:2px solid #e5483b;outline-offset:1px}
+.ts.why{display:block;color:#ff6b5e;font-weight:700}
+.whybox{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#e5483b 16%,transparent);border:1px solid color-mix(in srgb,#e5483b 50%,transparent);color:light-dark(#9b1c12,#ffb3ad);font-weight:600}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -302,7 +306,7 @@ async function all(table,sel,orders){let out=[];for(let from=0;;from+=1000){let 
 const setAccts=accts=>{ACCTS=accts.map(a=>({id:a.id,n:a.name,s:String(a.name).replace(/\s*\.{2,}\s*\d+$/,'').trim()||a.name,m:a.mask||'',t:a.kind,o:a.shared?'joint':'mine',closed:a.closed,bal:a.balance_current==null?null:+a.balance_current,avail:a.balance_available==null?null:+a.balance_available,item:a.plaid_item_id,linked:!!a.plaid_account_id,inst:a.institution||'',manual:!!a.manual,sub:a.subtype||'',upd:a.balance_updated||null}));AC=Object.fromEntries(ACCTS.map(a=>[a.id,a]))};
 async function loadAll(){
   const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist,prof,alerts]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
-    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[]),all('money_alerts','*',[['created_at',true]]).catch(()=>[])]);
+    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source,flag',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[]),all('money_alerts','*',[['created_at',true]]).catch(()=>[])]);
   CONNS=conns;HOLD=holds;HIST=hist;ALERTS=alerts;PROF=prof[0]?{birthday:prof[0].birthday,prefs:prof[0].prefs||{}}:{birthday:null,prefs:{}};applyPrefs();
   PG=groups.map(g=>[g.id,g.name,g.color||'#8892a6',g.icon||'']);
   CATS={};cats.forEach(c=>{CATS[c.id]={n:c.name,c:c.color||'#8892a6',p:c.group_id||'none',g:c.kind==='spend'?undefined:c.kind,i:c.icon||''}});
@@ -313,13 +317,13 @@ async function loadAll(){
   RULES=rules.map(r=>({id:r.id,name:r.name,on:r.enabled,match:r.match,conds:r.conditions||[],act:r.actions||{},priority:r.priority}));
   BUD={};buds.forEach(b=>{if(!String(b.category_id).startsWith('grp:'))BUD[b.category_id]={a:+b.amount,roll:false}});
   VIEWS=views.map(v=>({id:v.id,name:v.name,s:v.settings||{}}));
-  ROWS=txs;SPLITS={};splits.forEach(s=>(SPLITS[s.transaction_id]||(SPLITS[s.transaction_id]=[])).push({id:s.id,amt:+s.amount,cat:s.category_id}));
+  ROWS=txs;SPLITS={};splits.forEach(s=>(SPLITS[s.transaction_id]||(SPLITS[s.transaction_id]=[])).push({id:s.id,amt:+s.amount,cat:s.category_id,note:s.note||''}));
   compute()}
 function compute(){
   const first=ROWS.length?ROWS.reduce((m,r)=>r.date<m?r.date:m,ROWS[0].date):ds(TODAY);
   MONTHS=[];for(let d=new Date(+first.slice(0,4),+first.slice(5,7)-1,1);d<=TODAY;d.setMonth(d.getMonth()+1))MONTHS.push(mk(ds(d)));
   const tagset=new Set();
-  T=ROWS.map(r=>{const t={id:r.id,date:r.date,amt:+r.amount,acct:r.account_id,merchant:r.merchant||r.raw_description||'Unknown',desc:r.raw_description||r.merchant||'',cat:CATS[r.category_id]?r.category_id:'uncat',manual:!!r.manual_category,tags:r.tags||[],note:r.note||'',exclude:!!r.excluded,kind:r.kind,status:r.status,source:r.source,recurring:r.recurring};
+  T=ROWS.map(r=>{const t={flag:r.flag||null,id:r.id,date:r.date,amt:+r.amount,acct:r.account_id,merchant:r.merchant||r.raw_description||'Unknown',desc:r.raw_description||r.merchant||'',cat:CATS[r.category_id]?r.category_id:'uncat',manual:!!r.manual_category,tags:r.tags||[],note:r.note||'',exclude:!!r.excluded,kind:r.kind,status:r.status,source:r.source,recurring:r.recurring};
     t.split=SPLITS[t.id]&&SPLITS[t.id].length?SPLITS[t.id]:null;const sg=t.amt<0?-1:1;
     t.lines=t.split?t.split.map(s=>({amt:sg*Math.abs(s.amt),cat:CATS[s.cat]?s.cat:'uncat'})):[{amt:t.amt,cat:t.cat}];
     t.pcat=t.lines.reduce((b,l)=>Math.abs(l.amt)>Math.abs(b.amt)?l:b,t.lines[0]).cat;
@@ -616,9 +620,12 @@ function vTx(){const views=[...PRESETS.map((p,i)=>({...p,k:'p'+i})),...VIEWS.map
 <section class="card" style="padding:8px 10px"><div id="txlist"></div></section>`}
 const GK={day:t=>[t.date,dLabel(t.date)],week:t=>{const d=pd(t.date);d.setDate(d.getDate()-d.getDay());return[ds(d),'Week of '+MN[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()]},month:t=>{const k=mk(t.date);return[k,MNL[+k.slice(5)-1]+' '+k.slice(0,4)]},year:t=>[t.date.slice(0,4),t.date.slice(0,4)],cat:t=>[t.gcat,CATS[t.gcat].n],grp:t=>[CATS[t.gcat].p,PGN[CATS[t.gcat].p]?.[1]||'Other'],merch:t=>[t.merchant,t.merchant],acct:t=>[t.acct,AC[t.acct]?.n||'Account'],tag:t=>[t.tags[0]||'~',t.tags[0]||'No tag']};
 const SORTF={'date-desc':(a,b)=>b.date.localeCompare(a.date),'date-asc':(a,b)=>a.date.localeCompare(b.date),'amt-desc':(a,b)=>a.view-b.view,'amt-asc':(a,b)=>b.view-a.view,'abs-desc':(a,b)=>Math.abs(b.view)-Math.abs(a.view),merch:(a,b)=>a.merchant.localeCompare(b.merchant),cat:(a,b)=>CATS[a.gcat].n.localeCompare(CATS[b.gcat].n),acct:(a,b)=>acctS(a.acct).localeCompare(acctS(b.acct))};
-function txRow(t){const cs=[...new Set(t.lines.map(l=>l.cat))],multi=cs.length>1,c=CATS[t.gcat||t.pcat];
+// Red rows: no category yet, or the auto-sorter left a question (t.flag). Picking a category clears it.
+const needsLook=t=>!!t.flag||(t.kind!=='transfer'&&t.lines.some(l=>l.cat==='uncat'));
+const lookWhy=t=>t.flag||'Needs a category';
+function txRow(t){const cs=[...new Set(t.lines.map(l=>l.cat))],multi=cs.length>1,c=CATS[t.gcat||t.pcat],nl=needsLook(t);
   const sub=multi&&!S.f.cats.length?'Split: '+cs.map(x=>CATS[x].n).slice(0,3).join(', '):t.cat==='uncat'&&t.exclude?'Hidden':c.n;
-  return`<button class="tx${t.exclude?' ex':''}" data-a="tx" data-v="${t.id}"><span class="badge tapb" data-a="pickcat" data-v="${t.id}" role="button" aria-label="Change category" style="--c:${multi&&!S.f.cats.length?'#2f79dc':c.c}" title="${esc(multi&&!S.f.cats.length?'Split':c.n)}">${multi&&!S.f.cats.length?SPLITICON:catIcon(t.gcat||t.pcat)}</span><span class="tmid"><span class="tm">${esc(t.merchant)}${t.split?'<span class="pill">Split</span>':''}</span><span class="ts">${esc(sub)} · ${esc(acctS(t.acct))} · ${shortD(t.date)}${t.tags.map(x=>` <span class="pill">${esc(x)}</span>`).join('')}</span></span>${amt(t.view)}</button>`}
+  return`<button class="tx${t.exclude?' ex':''}${nl?' needs':''}" data-a="tx" data-v="${t.id}"><span class="badge tapb" data-a="pickcat" data-v="${t.id}" role="button" aria-label="Change category" style="--c:${multi&&!S.f.cats.length?'#2f79dc':c.c}" title="${esc(multi&&!S.f.cats.length?'Split':c.n)}">${multi&&!S.f.cats.length?SPLITICON:catIcon(t.gcat||t.pcat)}</span><span class="tmid"><span class="tm">${esc(t.merchant)}${t.split?'<span class="pill">Split</span>':''}</span>${nl?`<span class="ts why">${esc(lookWhy(t))}</span>`:''}<span class="ts">${esc(sub)} · ${esc(acctS(t.acct))} · ${shortD(t.date)}${t.tags.map(x=>` <span class="pill">${esc(x)}</span>`).join('')}</span></span>${amt(t.view)}</button>`}
 function renderList(){const el=$('#txlist');if(!el)return;const list=filtered().sort((a,b)=>SORTF[S.sort](a,b)||b.date.localeCompare(a.date));
   const out=list.filter(t=>t.view<0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0),inn=list.filter(t=>t.view>0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0);
   let h=`<div class="sumline"><span>${list.length.toLocaleString()} transaction${list.length===1?'':'s'}</span><span>Out ${money(-out,false)} · In ${money(inn,false)}</span></div>`,shown=0;
@@ -870,11 +877,11 @@ ${hab.slice(0,12).map(([m,h])=>`<div class="arow"><span class="tm">${esc(m)}</sp
 function shTx(id){const t=TB[id];if(!t)return'';const a=AC[t.acct]||{n:'Account',m:''},auto=autoCat(t);
   const src=t.manual?'You picked this category.':t.source==='copilot'?'Category came over from Copilot.':'Sorted automatically.';
   let h=`<div class="grab"></div><div class="shead"><span class="badge lg" style="--c:${CATS[t.pcat].c}">${catIcon(t.pcat)}</span><div><h3>${esc(t.merchant)}</h3><div class="ts">${dLabel(t.date)} · ${esc(a.n)}${a.m?' ••'+esc(a.m):''}</div></div>${amt(t.amt)}</div>
-<div class="raw"><span>What the bank sent</span><code>${esc(t.desc)}</code></div><p class="note">${esc(src)}${auto&&auto!==t.cat?' Your rules or habits would pick '+esc(CATS[auto].n)+'.':''}</p>`;
+${needsLook(t)?`<div class="whybox">${esc(lookWhy(t))}. Pick a category below and it turns back to normal.</div>`:''}<div class="raw"><span>What the bank sent</span><code>${esc(t.desc)}</code></div><p class="note">${esc(src)}${auto&&auto!==t.cat?' Your rules or habits would pick '+esc(CATS[auto].n)+'.':''}</p>`;
   if(TMP.split){const tot=Math.abs(t.amt),used=TMP.split.reduce((s,x)=>s+(+x.amt||0),0);
     h+=`<div class="card inset"><h4>Split this charge</h4>${TMP.split.map((x,i)=>`<div class="irule"><input type="number" inputmode="decimal" step="0.01" data-i="splitamt" data-k="${i}" value="${esc(x.amt)}" aria-label="Amount"><select data-c="splitcat" data-k="${i}" aria-label="Category"><option value="">Pick category</option>${catOpts(x.cat)}</select><button class="ib" data-a="rmsplit" data-v="${i}" aria-label="Remove line"${TMP.split.length>2?'':' disabled'}>✕</button></div>`).join('')}
 <button class="link" data-a="addsplit">+ Add line</button><div class="ts" id="splitleft">${money(tot-used)} left to assign of ${money(tot)}</div><div class="err" id="splerr"></div><div class="btns"><button class="btn" data-a="savesplit">Save split</button><button class="btn sec" data-a="cancelsplit">Cancel</button></div></div>`}
-  else if(t.split)h+=`<div class="card inset"><h4>Split</h4>${t.lines.map(l=>`<div class="irow"><span class="tm">${esc(CATS[l.cat].n)}</span><span class="ta">${money(Math.abs(l.amt))}</span></div>`).join('')}<div class="btns"><button class="btn sec" data-a="split">Edit split</button><button class="link" data-a="unsplit">Remove split</button></div></div>`;
+  else if(t.split)h+=`<div class="card inset"><h4>Split</h4>${t.lines.map((l,i)=>`<div class="irow"><span class="tm">${esc(CATS[l.cat].n)}${t.split[i]?.note?`<span class="ts" style="display:block;white-space:normal">${esc(t.split[i].note)}</span>`:''}</span><span class="ta">${money(Math.abs(l.amt))}</span></div>`).join('')}<div class="btns"><button class="btn sec" data-a="split">Edit split</button><button class="link" data-a="unsplit">Remove split</button></div></div>`;
   h+=`<label class="field"><span>Category</span><select data-c="txcat">${t.cat==='uncat'?'<option value="" selected>Uncategorized</option>':''}${catOpts(t.cat)}</select></label>
 <div class="field"><span>Tags</span><div class="chips">${t.tags.map(x=>`<button class="chip" data-a="rmtag" data-v="${esc(x)}" aria-label="Remove tag ${esc(x)}">${esc(x)} ✕</button>`).join('')}</div><div class="vrow"><input id="newtag" placeholder="Add a tag" aria-label="New tag"><button class="btn sec" data-a="addtag">Add</button></div></div>
 <label class="field"><span>Note</span><textarea data-c="txnote" placeholder="What was this for?">${esc(t.note)}</textarea></label>
@@ -1011,7 +1018,7 @@ const ACT={
   pickcat:v=>{const t=TB[v];if(!t)return;TMP={};if(t.split){openSheet('tx',v);return}openSheet('pick',v);const i=$('#catq');if(i)i.focus({preventScroll:true})},
   pickset:async k=>{const id=SH&&SH.id,t=TB[id];closeSheet();if(!t||!CATS[k]||(k===t.cat&&!t.split))return;
     if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}
-    saveTx(id,{category_id:k,manual_category:true});toast(t.merchant+' → '+CATS[k].n)},close:()=>closeSheet(),
+    saveTx(id,{category_id:k,manual_category:true,flag:null});toast(t.merchant+' → '+CATS[k].n)},close:()=>closeSheet(),
   filters:()=>openSheet('filters'),clearf:()=>{S.f=F0();S.q='';afterF()},
   view:k=>{const v=k[0]==='p'?PRESETS[+k.slice(1)]:VIEWS[+k.slice(1)];if(!v)return;S.f={...F0(),...clone(v.s.f||{})};S.sort=v.s.sort||'date-desc';S.group=v.s.group||'none';S.q=v.s.q||'';S.showN=120;S.view=k;render()},
   saveview:()=>openSheet('saveview'),
@@ -1053,7 +1060,7 @@ const ACT={
     if(Math.abs(used-tot)>.005){e.textContent=`Lines add up to ${money(used)}; they need to equal ${money(tot)}.`;return}
     if(TMP.split.some(x=>!x.cat||!(+x.amt>0))){e.textContent='Every line needs an amount and a category.';return}
     try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));const d=await q(sb.from('money_splits').insert(TMP.split.map(x=>({owner:USER.id,transaction_id:t.id,amount:+x.amt,category_id:x.cat}))).select());
-      SPLITS[t.id]=d.map(s=>({id:s.id,amt:+s.amount,cat:s.category_id}));TMP={};recalc();toast('Split saved')}catch(x){fail(x)}},
+      SPLITS[t.id]=d.map(s=>({id:s.id,amt:+s.amount,cat:s.category_id,note:s.note||''}));TMP={};if(t.flag){localPatch([t.id],{flag:null});dbUpdateTx([t.id],{flag:null}).catch(fail)}recalc();toast('Split saved')}catch(x){fail(x)}},
   unsplit:async()=>{const t=TB[SH.id];try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id];TMP={};recalc()}catch(e){fail(e)}},
   copyrules:()=>{const txt=JSON.stringify(RULES.map(r=>({name:r.name,on:r.on,match:r.match,conds:r.conds,act:r.act})),null,1);$('#imp').value=txt;
     try{navigator.clipboard.writeText(txt).then(()=>toast('Rules copied'),()=>toast('Copy blocked. The rules are in the box below.'))}catch(e){toast('Copy blocked. The rules are in the box below.')}}
@@ -1062,7 +1069,7 @@ const CHG={colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colki
   pref:(v,el)=>{const k=el.dataset.k,n=el.type==='number'||k==='retire_age';setPref(k,v===''?null:n?+v:v);render()},
   prefb:(v,el)=>{setPref(el.dataset.k,el.checked);applyPrefs();render()},
   sort:v=>{S.sort=v;S.view=null;S.showN=120;renderList()},group:v=>{S.group=v;S.view=null;renderList()},
-  txcat:async v=>{const t=TB[SH.id];if(!v)return;if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}saveTx(t.id,{category_id:v,manual_category:true})},
+  txcat:async v=>{const t=TB[SH.id];if(!v)return;if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}saveTx(t.id,{category_id:v,manual_category:true,flag:null})},
   txnote:v=>saveTx(SH.id,{note:v.trim()||null}),txexcl:(v,el)=>saveTx(SH.id,{excluded:el.checked}),
   cf:(v,el)=>{const c=EDIT.conds[+el.dataset.k];c.f=v;c.op=Object.keys(OPS[v])[0];c.v={account:ACCTS[0]?.id||'',dow:'weekend',dir:'out'}[v]||'';c.v2='';refreshSheet()},
   cop:(v,el)=>{EDIT.conds[+el.dataset.k].op=v;refreshSheet()},cvs:(v,el)=>{EDIT.conds[+el.dataset.k].v=v;updatePreview()},
