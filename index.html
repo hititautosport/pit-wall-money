@@ -691,8 +691,10 @@ function txRow(t,nd){const tv=t.view??t.amt;const cs=[...new Set(t.lines.map(l=>
   const sub=multi&&!S.f.cats.length?'Split: '+cs.map(x=>CATS[x].n).slice(0,3).join(', '):t.cat==='uncat'&&t.exclude?'Hidden':c.n;
   return`<button class="tx${t.exclude?' ex':''}${nl?' needs':''}" data-a="tx" data-v="${t.id}"><span class="badge tapb" data-a="pickcat" data-v="${t.id}" role="button" aria-label="Change category" style="--c:${multi&&!S.f.cats.length?'#2f79dc':c.c}" title="${esc(multi&&!S.f.cats.length?'Split':c.n)}">${multi&&!S.f.cats.length?SPLITICON:catIcon(t.gcat||t.pcat)}</span><span class="tmid"><span class="tm">${esc(t.merchant)}${t.split?'<span class="pill">Split</span>':''}</span>${nl?`<span class="ts why">${esc(lookWhy(t))}</span>`:''}<span class="ts">${esc(sub)} · ${esc(acctS(t.acct))}${nd===true?'':' · '+shortD(t.date)}${t.tags.map(x=>` <span class="pill">${esc(x)}</span>`).join('')}</span></span>${amt(tv)}</button>`}
 function renderList(){const el=$('#txlist');if(!el)return;const list=filtered().sort((a,b)=>SORTF[S.sort](a,b)||b.date.localeCompare(a.date));
-  const out=list.filter(t=>t.view<0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0),inn=list.filter(t=>t.view>0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0);
-  let h=`<div class="sumline"><span>${list.length.toLocaleString()} transaction${list.length===1?'':'s'}</span><span>Out ${money(-out,false)} · In ${money(inn,false)}</span></div>`,shown=0;
+  // With no date filter the list shows everything, but the totals up top are for this year so far.
+  const ytd=S.f.range==='all',y0=TODAY.getFullYear()+'-01-01',sl=ytd?list.filter(t=>t.date>=y0):list;
+  const out=sl.filter(t=>t.view<0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0),inn=sl.filter(t=>t.view>0&&!t.exclude&&t.cat!=='transfer').reduce((s,t)=>s+t.view,0);
+  let h=`<div class="sumline"><span>${ytd?TODAY.getFullYear()+' so far · ':''}${sl.length.toLocaleString()} transaction${sl.length===1?'':'s'}</span><span>Out ${money(-out,false)} · In ${money(inn,false)}</span></div>`,shown=0;
   if(!list.length){el.innerHTML=h+'<p class="note" style="padding:0 6px">Nothing matches. Try clearing a filter.</p>';return}
   if(S.group==='none'){h+=list.slice(0,S.showN).map(txRow).join('');shown=Math.min(list.length,S.showN)}
   else{const g=new Map();for(const t of list){const[k,l]=GK[S.group](t);if(!g.has(k))g.set(k,{l,ts:[],sum:0});const e=g.get(k);e.ts.push(t);e.sum+=t.view}
