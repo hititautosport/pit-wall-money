@@ -265,6 +265,7 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .okb{width:42px;height:42px;border-radius:50%;border:1px solid color-mix(in srgb,#2bb673 60%,transparent);background:color-mix(in srgb,#2bb673 16%,transparent);color:light-dark(#137a49,#8fe0b8);font:800 20px inherit;cursor:pointer}
 .okb:active{transform:scale(.92)}
 #pg-review .card+.card{margin-top:14px}
+.steps{margin:10px 0;padding-left:22px}.steps li{margin:6px 0;line-height:1.4}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -317,7 +318,7 @@ const TODAY=new Date();TODAY.setHours(0,0,0,0);
 
 /* ---------- data ---------- */
 let sb=null,USER=null;
-let ALERTS=[],PROF={birthday:null,prefs:{}},HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
+let AMAIL=[],ALABEL={},ALERTS=[],PROF={birthday:null,prefs:{}},HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
 let T=[],TB={},AGG={},REC=[],TAGS=[],MONTHS=[],HAB={},FIRSTINC=null;
 const KINDN={checking:'Checking',savings:'Savings',credit:'Credit card',loan:'Loan',investment:'Investment',retirement:'Retirement',crypto:'Crypto',property:'Property',other:'Other'};
 const isSpend=c=>!CATS[c].g;
@@ -327,9 +328,9 @@ const q=async p=>{const{data,error}=await p;if(error)throw error;return data};
 async function all(table,sel,orders){let out=[];for(let from=0;;from+=1000){let p=sb.from(table).select(sel||'*');for(const[c,asc]of orders||[])p=p.order(c,{ascending:asc});const d=await q(p.range(from,from+999));out=out.concat(d);if(d.length<1000)break}return out}
 const setAccts=accts=>{ACCTS=accts.map(a=>({id:a.id,n:a.name,s:String(a.name).replace(/\s*\.{2,}\s*\d+$/,'').trim()||a.name,m:a.mask||'',t:a.kind,o:a.shared?'joint':'mine',closed:a.closed,bal:a.balance_current==null?null:+a.balance_current,avail:a.balance_available==null?null:+a.balance_available,item:a.plaid_item_id,linked:!!a.plaid_account_id,inst:a.institution||'',manual:!!a.manual,sub:a.subtype||'',upd:a.balance_updated||null}));AC=Object.fromEntries(ACCTS.map(a=>[a.id,a]))};
 async function loadAll(){
-  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist,prof,alerts]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
-    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source,flag',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[]),all('money_alerts','*',[['created_at',true]]).catch(()=>[])]);
-  CONNS=conns;HOLD=holds;HIST=hist;ALERTS=alerts;PROF=prof[0]?{birthday:prof[0].birthday,prefs:prof[0].prefs||{}}:{birthday:null,prefs:{}};applyPrefs();
+  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist,prof,alerts,amail,alabels]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
+    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source,flag,ext_ref',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[]),all('money_alerts','*',[['created_at',true]]).catch(()=>[]),all('money_amazon_mail','*',[['date',true]]).catch(()=>[]),all('money_amazon_labels').catch(()=>[])]);
+  CONNS=conns;HOLD=holds;HIST=hist;ALERTS=alerts;AMAIL=amail;ALABEL=Object.fromEntries(alabels.map(r=>[r.label.toLowerCase(),r.category_id]));PROF=prof[0]?{birthday:prof[0].birthday,prefs:prof[0].prefs||{}}:{birthday:null,prefs:{}};applyPrefs();
   PG=groups.map(g=>[g.id,g.name,g.color||'#8892a6',g.icon||'']);
   CATS={};cats.forEach(c=>{CATS[c.id]={n:c.name,c:c.color||'#8892a6',p:c.group_id||'none',g:c.kind==='spend'?undefined:c.kind,i:c.icon||''}});
   CATS.uncat={n:'Uncategorized',c:'#9aa3b5',p:'sys',i:'❓'};
@@ -345,7 +346,7 @@ function compute(){
   const first=ROWS.length?ROWS.reduce((m,r)=>r.date<m?r.date:m,ROWS[0].date):ds(TODAY);
   MONTHS=[];for(let d=new Date(+first.slice(0,4),+first.slice(5,7)-1,1);d<=TODAY;d.setMonth(d.getMonth()+1))MONTHS.push(mk(ds(d)));
   const tagset=new Set();
-  T=ROWS.map(r=>{const t={flag:r.flag||null,id:r.id,date:r.date,amt:+r.amount,acct:r.account_id,merchant:r.merchant||r.raw_description||'Unknown',desc:r.raw_description||r.merchant||'',cat:CATS[r.category_id]?r.category_id:'uncat',manual:!!r.manual_category,tags:r.tags||[],note:r.note||'',exclude:!!r.excluded,kind:r.kind,status:r.status,source:r.source,recurring:r.recurring};
+  T=ROWS.map(r=>{const t={ext:r.ext_ref||null,flag:r.flag||null,id:r.id,date:r.date,amt:+r.amount,acct:r.account_id,merchant:r.merchant||r.raw_description||'Unknown',desc:r.raw_description||r.merchant||'',cat:CATS[r.category_id]?r.category_id:'uncat',manual:!!r.manual_category,tags:r.tags||[],note:r.note||'',exclude:!!r.excluded,kind:r.kind,status:r.status,source:r.source,recurring:r.recurring};
     t.split=SPLITS[t.id]&&SPLITS[t.id].length?SPLITS[t.id]:null;const sg=t.amt<0?-1:1;
     t.lines=t.split?t.split.map(s=>({amt:sg*Math.abs(s.amt),cat:CATS[s.cat]?s.cat:'uncat'})):[{amt:t.amt,cat:t.cat}];
     t.pcat=t.lines.reduce((b,l)=>Math.abs(l.amt)>Math.abs(b.amt)?l:b,t.lines[0]).cat;
@@ -399,7 +400,7 @@ function ruleText(r){const a=[];if(r.act.cat&&CATS[r.act.cat])a.push(CATS[r.act.
 const localPatch=(ids,patch)=>{const s=new Set(ids);for(const r of ROWS)if(s.has(r.id))Object.assign(r,patch)};
 async function dbUpdateTx(ids,patch){for(let i=0;i<ids.length;i+=150)await q(sb.from('money_transactions').update(patch).in('id',ids.slice(i,i+150)))}
 async function saveTx(id,patch){localPatch([id],patch);recalc();try{await dbUpdateTx([id],patch)}catch(e){fail(e);await reload()}}
-async function reload(){try{await loadAll();render();refreshSheet();syncAlerts()}catch(e){fail(e)}}
+async function reload(){try{await loadAll();render();refreshSheet();syncAlerts();syncAmazonMail()}catch(e){fail(e)}}
 async function applyRule(r,incl){
   const m=T.filter(t=>(incl||!t.manual)&&!t.split&&ruleOK(r,t)),a=r.act;let n=0;
   if(a.cat){const ids=m.filter(t=>t.cat!==a.cat).map(t=>t.id);if(ids.length){await dbUpdateTx(ids,{category_id:a.cat,manual_category:false});localPatch(ids,{category_id:a.cat,manual_category:false});n=ids.length}}
@@ -536,7 +537,7 @@ function vCats(){const cur=MONTHS.at(-1),k=S.cm&&MONTHS.includes(S.cm)?S.cm:cur,
 <section class="card" style="margin-top:14px"><div class="chead"><span></span><span>Spent</span><span></span><span>Budget</span></div>
 ${sp.map(i=>row(i)+(i.type==='grp'&&S.open.has(i.id)?kids(i):'')).join('')}
 ${inc.length?`<div class="chead" style="margin-top:14px"><span>Money in</span><span>Received</span><span></span><span>Target</span></div>`+inc.map(i=>row(i)+(i.type==='grp'&&S.open.has(i.id)?kids(i):'')).join(''):''}
-<p class="note">Tap a group to open it, a name to see its transactions, or a budget to change it. A group's budget is its own number if you set one, otherwise the total of its categories.</p></section>`}
+<p class="note">Tap a group to open it, a name to see its transactions, or a budget to change it. A group's budget is always the total of its categories.</p></section>`}
 
 /* ---------- RECURRINGS ---------- */
 function vRec(){const all_=recData(),act=all_.filter(r=>r.active&&r.dueNow),later=all_.filter(r=>r.active&&!r.dueNow),gone=all_.filter(r=>!r.active),paid=act.reduce((a,r)=>a+r.paidAmt,0),left=act.filter(r=>!r.paid).reduce((a,r)=>a+r.amt,0),un=untracked();
@@ -696,7 +697,12 @@ ${sorted.map(a=>{const s=st[a.id]||{n:0},b=shown(a);return`<div class="arow"><sp
 function vImport(){return`<section class="card"><h2>Bring in history</h2><p>In Copilot: Settings → Account → Export your transactions. Then choose that file here.</p>
 <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Choose Copilot CSV<input type="file" accept=".csv,text/csv" data-c="impfile" hidden></label><p class="ts wrap2" id="impout" style="margin-top:10px"></p>
 <p class="note">Do this before connecting your real banks, so the bank connection can match its transactions to this history instead of adding them twice. Pending transactions are skipped, and importing the same file again won’t make duplicates.</p>
-</section>`}
+</section>${vAmzImport()}`}
+function vAmzImport(){const n=T.filter(t=>t.ext&&t.ext.includes('"amazon"')).length;
+  return`<section class="card" style="margin-top:14px"><h2>Amazon orders</h2><p>Splits your Amazon charges by what you actually bought and puts the item names in the notes. In Amazon: Account → Request your data → Your Orders. When the download comes, choose the zip here (or the Order History csv inside it).</p>
+<label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Choose Amazon file<input type="file" accept=".zip,.csv,application/zip,text/csv" data-c="amzfile" hidden></label><p class="ts wrap2" id="amzout" style="margin-top:10px"></p>
+<h4 style="margin:14px 0 4px">Keep it up to date</h4><p class="note">Set up the email script once and new Amazon charges get sorted from your order emails every 3 days.${AMAIL.length?` <b>${AMAIL.length}</b> Amazon emails received so far.`:''}</p><div class="btns"><button class="btn sec" data-a="amzscript">Set up email script</button></div>
+${n?`<p class="note">${n} Amazon charges have been sorted from your orders. Importing a newer file only touches charges that haven’t been matched yet.</p><div class="btns"><button class="btn sec" data-a="amzundo">Undo Amazon import</button></div>`:''}</section>`}
 
 /* ---------- INVESTMENTS + NET WORTH ---------- */
 const INVK=['investment','retirement','crypto'],isInv=a=>INVK.includes(a.t),owedK=a=>a&&(a.t==='credit'||a.t==='loan'),sgn=(a,v)=>owedK(a)?-v:+v,signBal=a=>a.bal==null?0:sgn(a,a.bal);
@@ -751,6 +757,149 @@ function shManAcct(id){const a=id&&id!=='new'?AC[id]:null;
 <div class="row2"><label class="field"><span>Type</span><select id="ma_kind">${opts(MANK,a?a.t:'crypto')}</select></label><label class="field"><span>Where</span><input id="ma_inst" value="${esc(a?a.inst:'')}" placeholder="Coinbase" autocomplete="off"></label></div>
 <label class="field"><span>${a&&owedK(a)?'Amount owed':'Balance today'}</span><input id="ma_bal" type="number" inputmode="decimal" step="0.01" value="${a&&a.bal!=null?esc(a.bal):''}" placeholder="0.00"></label><div class="err" id="maerr"></div>
 <div class="btns"><button class="btn" data-a="savemanacct" data-v="${a?a.id:'new'}">Save</button>${a?`<button class="btn sec" data-a="delmanacct" data-v="${a.id}">Delete account</button>`:''}<button class="btn sec" data-a="close">Cancel</button></div>`}
+
+// ---- Amazon item sorter: department + words in the item name -> one of your categories ----
+const AMZ_WORDS=[
+ ['home',/\b(thermos|tumbler|water bottle|food (jar|container|storage)|coffee (mug|maker|grinder)|tea kettle|lunch box)\b/i],
+ ['guns',/\b(holster|magpul|ammo|ammunition|rifle|pistol|handgun|firearm|glock|ar-?15|9mm|\.223|5\.56|scope|riflescope|red dot|vortex|safariland|gun|sling|magazine pouch|mag pouch|bore|cleaning kit for (rifle|pistol))\b/i],
+ ['pets',/\b(cat|cats|kitten|dog|dogs|puppy|litter|pet|pets|feline|catnip|aquarium|fish tank|leash|collar|fancy feast|purina|meow)\b/i],
+ ['carparts',/\b(car|truck|auto|automotive|vehicle|brake|rotor|caliper|engine|window motor|toggle switch|heim|rod end|spacer|vinyl wrap|wrap roll|collet|dremel|rotary tool|solder|soldering|rivet|rivets|wire connector|wire connectors|magnet|magnets|backup camera|rear view|master cylinder|bleeder|disconnect switch|motor oil|oil filter|air filter|spark plug|ignition|coil|o2 sensor|obd|obd2|mustang|ford|f-?150|f-?250|ranger|coyote|ecoboost|transmission|clutch|axle|wheel|tire|tyre|lug|torque|wrench|socket|ratchet|impact|jack stand|floor jack|creeper|multimeter|wiring|harness|relay|fuse|terminal|crimp|heat shrink|an fitting|hose|clamp|coupler|intercooler|turbo|exhaust|muffler|headlight|tail ?light|alternator|starter|radiator|coolant|gasket|bearing|bushing|shock|strut|coilover|sway bar|tie rod|steering|rack|differential|drift|autocross|racing|race|harness bar|roll ?bar|weld|welding|welder|mig|grinder|cut-?off|sanding|rivet|drill bit|tap and die|pliers|screwdriver|tool set|toolbox|tool box|air compressor|pneumatic|nitrous)\b/i],
+ ['clothing',/\b(shirt|t-shirt|tee|hoodie|jacket|pants|jeans|shorts|sock|socks|shoe|shoes|boot|boots|sneaker|hat|cap|beanie|glove|gloves|underwear|boxer|overalls|dress|necklace|corset|lingerie|jewelry|belt|sweatshirt|polo|vest|coat|apparel)\b/i],
+ ['personal',/\b(shampoo|conditioner|soap|body wash|deodorant|toothpaste|toothbrush|razor|shave|shaving|lotion|sunscreen|vitamin|supplement|protein|medicine|ibuprofen|tylenol|bandage|first aid|beard|hair|cologne|lip balm|floss|contact lens|probiotic|nail clipper|nail clippers|press on nails|nails|probiotics|potassium iodide|manicure|fitbit band)\b/i],
+ ['groceries',/\b(coffee|tea|snack|chips|candy|soda|water|drink|sparkling|seasoning|spice|sauce|cereal|jerky|nuts|food|grocery|k-?cup|creamer|sugar|flour|olive oil|poppi|lemon juice|jelly beans|lavender)\b/i],
+ ['entertainment',/\b(game|lego|puzzle|toy|book|novel|kindle|movie|dvd|blu-?ray|nintendo|playstation|xbox|steam deck|board game|card game|pokemon|pokémon|hot wheels)\b/i],
+ ['gifts',/\b(gift card|gift box|wrapping paper|greeting card|birthday card)\b/i],
+ ['shops',/\b(filament|3d printer|3d print|nozzle|extruder|petg|pla|usb|usb-c|charger|charging cable|lightning cable|screen protector|resistor|dowel|paracord|htv|heat transfer vinyl|vinyl roll|watch band|bands|phone case)\b/i],
+ ['home',/\b(towel|sheet|sheets|pillow|blanket|comforter|bedding|mattress|curtain|rug|lamp|bulb|led bulb|candle|vacuum|dustbuster|shop-?vac|mop|broom|cleaner|detergent|laundry|trash bag|paper towel|toilet|kitchen|pan|pot|skillet|knife|cutting board|plate|bowl|cup|mug|storage|organizer|shelf|hanger|furniture|chair|table|desk|mower|lawn|garden|plant|planter|hose nozzle|grill|smoke detector|air purifier|ice maker|dehumidifier|thermostat|outlet|extension cord|power strip|paint|caulk|ladder|seeds|flower seeds|refrigerator|screen door|mold|mildew|oven|wall decor|decor)s?\b/i]];
+const AMZ_DEPT={'Automotive':'carparts','Apparel':'clothing','Shoes':'clothing','Health and Beauty':'personal','Beauty':'personal','Grocery':'groceries','Kitchen':'home','Home':'home','Home Improvement':'home','Lawn & Patio':'home','Furniture':'home','Pet Products':'pets','Pet Supplies':'pets','Toy':'entertainment','Video Game':'entertainment','Paperback':'entertainment','Hardcover':'entertainment','Book':'entertainment','Music':'entertainment','Ring-bound':'entertainment','Electronics':'shops','Personal Computers':'shops','Wireless Phone Accessory':'shops','Office Product':'shops','Battery':'shops','Sports':'shops'};
+// Words in the name win over the department (a "Sports" holster is Guns, a "Tools" torque wrench is Car Parts).
+function amzCat(name,dept){const head=String(name||'').split(/,| \| | - /)[0];for(const txt of[head,name])for(const[c,re]of AMZ_WORDS)if(re.test(txt))return c;const d=AMZ_DEPT[dept];if(d)return d;if(/Tools/.test(dept))return'carparts';return null}
+
+/* ---------- AMAZON ORDER IMPORT ---------- */
+// Reads Amazon's "Request your data" download (the .zip, or just its Order History csv), matches each Amazon
+// card charge to the items that made it up, then sorts or splits the charge and writes the item names in the note.
+async function unzipPick(buf,want){const dv=new DataView(buf),u8=new Uint8Array(buf),td=new TextDecoder();let e=-1;
+  for(let i=u8.length-22;i>=Math.max(0,u8.length-70000);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('That doesn’t look like a zip file');let n=dv.getUint16(e+10,true),off=dv.getUint32(e+16,true);const out={};
+  for(let k=0;k<n;k++){if(dv.getUint32(off,true)!==0x02014b50)break;const method=dv.getUint16(off+10,true),csize=dv.getUint32(off+20,true),nl=dv.getUint16(off+28,true),xl=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true),lho=dv.getUint32(off+42,true),name=td.decode(u8.subarray(off+46,off+46+nl));off+=46+nl+xl+cl;
+    if(!want.some(r=>r.test(name)))continue;const st=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true),data=u8.subarray(st,st+csize);
+    let bytes=null;if(method===0)bytes=data;else if(method===8)bytes=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    if(bytes)out[name]=td.decode(bytes)}
+  return out}
+const csvObjs=txt=>{const r=parseCSV(txt.replace(/^﻿/,''));const h=r[0]||[];return r.slice(1).map(x=>Object.fromEntries(h.map((k,i)=>[k.trim(),x[i]??''])))};
+const amzNum=v=>{const n=parseFloat(String(v||'').replace(/[$,]/g,''));return isFinite(n)?n:0};
+const dayN=s=>Math.round(Date.parse(String(s).slice(0,10)+'T12:00:00Z')/864e5);
+const shortItem=n=>{let x=String(n||'Item').split(/,| - | \| | – /)[0].trim();if(x.length>60)x=x.slice(0,58).trim()+'…';return x};
+const isAmzTx=t=>/amazon|amzn/i.test(t.merchant+' '+t.desc)&&!/prime video|amazon prime|prime member|kindle unlimited|audible|amazon tips|\baws\b|amazon web/i.test(t.merchant+' '+t.desc);
+function amzPlan(orderRows,refundRows){
+  const items=orderRows.filter(r=>!/cancel/i.test(r['Order Status']||'')&&(r['Order ID']||'').trim()).map((r,i)=>({i,oid:r['Order ID'],od:dayN(r['Order Date']),amt:Math.round(amzNum(r['Total Amount']||r['Total Owed']||r['Item Total'])*100)/100,name:r['Product Name']||r['Title']||'Item',dept:r['Department']||''}));
+  // items already used by an earlier import stay used, so a newer download only fills in what's new
+  const prior={};for(const t of T)if(t.ext&&t.ext.includes('"amazon"'))try{for(const k of JSON.parse(t.ext).items||[])prior[k]=(prior[k]||0)+1}catch(e){}
+  const used=new Set();items.forEach(it=>{it.name=String(it.name).replace(/""/g,'"');it.cat=amzCat(it.name,it.dept);it.key=it.oid+'|'+it.amt+'|'+it.name.slice(0,24);if(prior[it.key]>0){prior[it.key]--;used.add(it.i)}});
+  const by={};for(const it of items)(by[it.oid]||(by[it.oid]=[])).push(it);const orders=Object.entries(by).map(([oid,its])=>({oid,od:Math.min(...its.map(x=>x.od)),its}));
+  const plans=[],charges=T.filter(t=>isAmzTx(t)&&!t.ext&&t.kind!=='transfer').sort((a,b)=>a.date.localeCompare(b.date));let total=0,unmatched=0;
+  for(const t of charges.filter(t=>t.amt<0)){total++;const a=Math.round(-t.amt*100)/100,d=dayN(t.date);let hit=null;
+    const cands=orders.filter(o=>d-o.od>=-2&&d-o.od<=30).map(o=>({o,its:o.its.filter(x=>!used.has(x.i))})).filter(c=>c.its.length).sort((x,y)=>Math.abs(d-x.o.od)-Math.abs(d-y.o.od));
+    for(const c of cands)if(Math.abs(c.its.reduce((s,x)=>s+x.amt,0)-a)<.011){hit=c.its;break}
+    if(!hit)outer:for(const c of cands){const n=c.its.length;if(n>12)continue;const rec=(st,k,acc,sum)=>{if(k===0)return Math.abs(sum-a)<.011?acc:null;for(let j=st;j<n;j++){const r=rec(j+1,k-1,[...acc,c.its[j]],sum+c.its[j].amt);if(r)return r}return null};
+      for(let k=1;k<=Math.min(6,n);k++){const r=rec(0,k,[],0);if(r){hit=r;break outer}}}
+    if(hit){hit.forEach(x=>used.add(x.i));plans.push({t,items:hit,refund:false})}else unmatched++}
+  // refunds: Amazon credits matched to the refund on the same order
+  const refs=(refundRows||[]).map((r,i)=>({i,oid:r['Order ID'],amt:Math.round(amzNum(r['Refund Amount']||r['Amount Refunded'])*100)/100,d:dayN(r['Refund Date']||r['Creation Date'])})).filter(r=>r.amt>0);const usedR=new Set();
+  for(const t of charges.filter(t=>t.amt>0)){total++;const d=dayN(t.date),r=refs.find(r=>!usedR.has(r.i)&&Math.abs(r.amt-t.amt)<.011&&Math.abs(d-r.d)<=10);
+    if(r&&by[r.oid]){usedR.add(r.i);const its=by[r.oid],best=its.reduce((b,x)=>Math.abs(x.amt-r.amt)<Math.abs(b.amt-r.amt)?x:b,its[0]);plans.push({t,items:[{...best,amt:t.amt}],refund:true})}else unmatched++}
+  return{plans,total,unmatched}}
+function amzPatch(p){const t=p.t,keep=!(t.cat==='amazon'||t.cat==='uncat')||!!t.split,groups={};
+  for(const it of p.items){const c=it.cat||'amazon';(groups[c]||(groups[c]={cat:c,sum:0,names:[]})).sum+=it.amt;groups[c].names.push(shortItem(it.name))}
+  const gs=Object.values(groups).sort((a,b)=>b.sum-a.sum),names=p.items.map(x=>shortItem(x.name)),unk=p.items.filter(x=>!x.cat);
+  const note=(p.refund?'Amazon refund: ':'Amazon: ')+[...new Set(names)].join('; '),patch={note:t.note?t.note+' · '+note:note,ext_ref:JSON.stringify({src:'amazon',orders:[...new Set(p.items.map(x=>x.oid))],items:p.refund?[]:p.items.map(x=>x.key),prev:{cat:t.cat,note:t.note||'',flag:t.flag||null}})};
+  let splits=null;if(!keep){patch.category_id=gs[0].cat;patch.manual_category=false;if(unk.length)patch.flag='Amazon: couldn’t tell what “'+shortItem(unk[0].name)+'” is';
+    if(gs.length>1&&!p.refund){const sign=t.amt<0?-1:1;splits=gs.map(g=>({amount:Math.round(sign*g.sum*100)/100,category_id:g.cat,note:g.names.join('; ')}));const diff=Math.round((t.amt-splits.reduce((s,x)=>s+x.amount,0))*100)/100;splits[0].amount=Math.round((splits[0].amount+diff)*100)/100}}
+  return{patch,splits,keep,gs,unk:unk.length}}
+async function importAmazon(file){const out=m=>{const o=$('#amzout');if(o)o.textContent=m};
+  try{out('Reading '+file.name+'…');let orders='',refunds='';
+    if(/\.zip$/i.test(file.name)||file.type.includes('zip')){const z=await unzipPick(await file.arrayBuffer(),[/Order History\.csv$/i,/Retail\.OrderHistory\.\d+\.csv$/i,/Refund Details\.csv$/i]);
+      for(const[k,v]of Object.entries(z)){if(/Refund Details/i.test(k))refunds=v;else orders+=(orders?'\n':'')+(orders?v.split(/\r?\n/).slice(1).join('\n'):v)}}
+    else orders=await file.text();
+    if(!orders)throw new Error('Couldn’t find your order history in that file. Choose the whole zip Amazon sent, or the Order History csv inside it.');
+    const rows=csvObjs(orders);if(!rows.length||!('Order ID' in rows[0]))throw new Error('That file doesn’t look like Amazon order history.');
+    const plan=amzPlan(rows,refunds?csvObjs(refunds):[]);if(!plan.total){out('No Amazon charges in your transactions to match yet. Import your Copilot history or connect your card first.');return}
+    if(!plan.plans.length){out(`Nothing new to sort: ${plan.unmatched} Amazon charge${plan.unmatched===1?'':'s'} left with no matching order.`);return}TMP={amz:plan};out('');openSheet('amzprev')}catch(e){out(e.message||String(e))}}
+function shAmzPrev(){const P=TMP.amz;if(!P)return'';const cats={};let split=0,ask=0,keep=0;
+  for(const p of P.plans){const r=amzPatch(p);if(r.keep){keep++;continue}if(r.splits)split++;if(r.unk)ask++;for(const g of r.gs)(cats[g.cat]||(cats[g.cat]={n:0,v:0})).n++,cats[g.cat].v+=Math.abs(g.sum)}
+  const list=Object.entries(cats).sort((a,b)=>b[1].v-a[1].v),ex=[...P.plans].sort((a,b)=>b.t.date.localeCompare(a.t.date)).slice(0,6);
+  return`<div class="grab"></div><h3>Amazon orders</h3><p class="note">Matched <b>${P.plans.length}</b> of your ${P.total} Amazon charges and refunds to the items in them.</p>
+<div class="card inset">${list.map(([c,x])=>`<div class="arow"><span class="tm rowi">${mbadge(c,CATS[c]?.c||'#8892a6')}<span>${esc(CATS[c]?.n||c)}<span class="ts" style="display:block">${x.n} charge${x.n>1?'s':''}</span></span></span><span></span><span class="ta">${money(x.v,false)}</span></div>`).join('')}</div>
+<p class="note">${split?`<b>${split}</b> get split across categories. `:''}${ask?`<b>${ask}</b> will show red because an item couldn’t be placed. `:''}${keep?`${keep} you’d already sorted keep your category and just get the item names. `:''}${P.unmatched?`${P.unmatched} have no matching order (usually gift cards, digital purchases or another Amazon account) and stay as Amazon.`:''}</p>
+<h4 style="margin:12px 0 4px">Most recent</h4>${ex.map(p=>`<div class="irow"><span class="tm">${shortD(p.t.date)} · ${esc(p.items.map(i=>shortItem(i.name)).join('; '))}<span class="ts" style="display:block">${esc([...new Set(p.items.map(i=>CATS[i.cat||'amazon']?.n||'Amazon'))].join(' + '))}</span></span><span class="ta">${money(Math.abs(p.t.amt))}</span></div>`).join('')}
+<div class="err" id="amzerr"></div><div class="btns"><button class="btn" data-a="amzapply">Sort ${P.plans.length} charges</button><button class="btn sec" data-a="close">Cancel</button></div>`}
+async function amzApply(b){const P=TMP.amz;if(!P)return;b.disabled=true;let done=0;const jobs=P.plans.map(p=>({p,r:amzPatch(p)}));
+  try{const pool=async()=>{while(jobs.length){const{p,r}=jobs.shift();await q(sb.from('money_transactions').update(r.patch).eq('id',p.t.id));
+        if(r.splits)await q(sb.from('money_splits').insert(r.splits.map(x=>({owner:USER.id,transaction_id:p.t.id,...x}))));done++;if(done%10===0)b.textContent=`Sorting… ${done}/${P.plans.length}`}};
+    await Promise.all([pool(),pool(),pool(),pool(),pool(),pool()]);closeSheet();await reload();toast(`Sorted ${done} Amazon charges`)}catch(e){b.disabled=false;b.textContent='Try again';$('#amzerr').textContent=(e.message||String(e))+` (${done} were saved)`}}
+async function amzUndo(b){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to undo';return}const ts=T.filter(t=>t.ext&&t.ext.includes('"amazon"'));b.disabled=true;
+  try{const pool=async()=>{while(ts.length){const t=ts.shift();let prev={};try{prev=JSON.parse(t.ext).prev||{}}catch(e){}
+      await q(sb.from('money_splits').delete().eq('transaction_id',t.id));await q(sb.from('money_transactions').update({category_id:prev.cat==='uncat'?null:prev.cat||'amazon',note:prev.note||'',flag:prev.flag||null,ext_ref:null}).eq('id',t.id))}};
+    await Promise.all([pool(),pool(),pool(),pool()]);await reload();toast('Amazon import undone')}catch(e){fail(e);reload()}}
+
+/* ---------- AMAZON EMAILS (the 3-day Google script) ---------- */
+// Order emails only carry Amazon's label ("Bedding") and the order total, so each label maps to one of your
+// categories. A label it hasn't seen shows the charge in red; the category you pick is remembered for that label.
+const labelCat=l=>l?(ALABEL[l.toLowerCase()]||amzCat(l,'')):null;
+async function syncAmazonMail(){if(!AMAIL.length||!USER)return;try{const usedM=new Set(),orderCat={};
+  for(const t of T)if(t.ext&&/"amazon(-mail)?"/.test(t.ext))try{const e=JSON.parse(t.ext);(e.mail||[]).forEach(x=>usedM.add(x));(e.orders||[e.order]).forEach(o=>{if(o)orderCat[o]=t.cat})}catch(e){}
+  const charges=T.filter(t=>isAmzTx(t)&&!t.ext&&t.kind!=='transfer').sort((a,b)=>a.date.localeCompare(b.date)),jobs=[];
+  for(const t of charges){const d=dayN(t.date);let m=null;
+    if(t.amt<0)m=AMAIL.find(r=>r.kind==='order'&&!usedM.has(r.id)&&r.amount!=null&&Math.abs(+r.amount+t.amt)<.011&&d-dayN(r.date)>=-1&&d-dayN(r.date)<=30);
+    else m=AMAIL.find(r=>r.kind==='refund'&&r.to_card&&!usedM.has(r.id)&&r.amount!=null&&Math.abs(+r.amount-t.amt)<.011&&Math.abs(d-dayN(r.date))<=20);
+    if(m){usedM.add(m.id);jobs.push({t,m})}}
+  if(!jobs.length)return;
+  for(const{t,m}of jobs){const ord=m.kind==='refund'?AMAIL.find(r=>r.kind==='order'&&r.order_id&&r.order_id===m.order_id):null,label=m.label||ord?.label||null;
+    const cat=(m.kind==='refund'&&orderCat[m.order_id])||labelCat(label),keep=!(t.cat==='amazon'||t.cat==='uncat')||!!t.split;
+    const what=m.kind==='refund'?'Amazon refund: '+(m.item||label||'order '+m.order_id):'Amazon: '+(label||'order')+(m.order_id?' (order '+m.order_id+')':'');
+    const patch={note:t.note?t.note+' · '+what:what,ext_ref:JSON.stringify({src:'amazon-mail',mail:[m.id],order:m.order_id||null,label,prev:{cat:t.cat,note:t.note||'',flag:t.flag||null}})};
+    if(!keep){patch.category_id=cat||'amazon';patch.manual_category=false;if(!cat)patch.flag='Amazon says “'+(label||'order')+'.” Pick a category and it will remember'}
+    await q(sb.from('money_transactions').update(patch).eq('id',t.id))}
+  await loadAll();render();refreshSheet()}catch(e){console.warn('amazon emails',e)}}
+// When you pick a category for an emailed Amazon charge, remember it for that label and fix the other red ones.
+async function amzLearn(t,cat){try{if(!t||!t.ext||!t.ext.includes('"amazon-mail"')||!cat||cat==='amazon'||cat==='uncat')return;const e=JSON.parse(t.ext);if(!e.label)return;const L=e.label.toLowerCase();
+  if(ALABEL[L]===cat)return;ALABEL[L]=cat;await q(sb.from('money_amazon_labels').upsert({owner:USER.id,label:e.label,category_id:cat},{onConflict:'owner,label'}));
+  const others=T.filter(x=>x.id!==t.id&&x.flag&&x.ext&&x.ext.includes('"amazon-mail"')&&(()=>{try{return JSON.parse(x.ext).label?.toLowerCase()===L}catch(_){return false}})()).map(x=>x.id);
+  if(others.length){localPatch(others,{category_id:cat,flag:null});recalc();await dbUpdateTx(others,{category_id:cat,flag:null});toast(`Remembered: “${e.label}” → ${CATS[cat].n} (${others.length} more fixed)`)}else toast(`Remembered: “${e.label}” → ${CATS[cat].n}`)}catch(err){console.warn(err)}}
+const AMZ_FN='https://osbjpkhxerztakdqdyql.supabase.co/functions/v1/amazon-mail';
+const amzScript=tok=>`// Faux Pilot: sends new Amazon order and refund emails to your Faux Pilot app.
+// Only Amazon emails are read. Run "setup" once; after that it runs by itself every 3 days.
+const FP_URL = '${AMZ_FN}';
+const FP_KEY = '${tok}';
+
+function setup() {
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sendAmazonEmails').timeBased().everyDays(3).atHour(6).create();
+  sendAmazonEmails();
+}
+
+function sendAmazonEmails() {
+  const label = GmailApp.getUserLabelByName('Faux Pilot') || GmailApp.createLabel('Faux Pilot');
+  const threads = GmailApp.search('from:(auto-confirm@amazon.com OR return@amazon.com OR returns@amazon.com OR payments-messages@amazon.com) newer_than:60d -label:"Faux Pilot"', 0, 100);
+  const messages = [];
+  threads.forEach(th => th.getMessages().forEach(m => messages.push({
+    id: m.getId(), date: m.getDate().toISOString(), from: m.getFrom(), subject: m.getSubject(), text: m.getPlainBody().slice(0, 12000)
+  })));
+  if (!messages.length) return;
+  const r = UrlFetchApp.fetch(FP_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify({ token: FP_KEY, messages }) });
+  if (r.getResponseCode() !== 200) throw new Error('Faux Pilot said: ' + r.getContentText());
+  label.addToThreads(threads);
+  Logger.log(r.getContentText());
+}
+`;
+function shAmzScript(){const tok=TMP.amzTok,last=AMAIL.length?AMAIL[AMAIL.length-1]:null;
+  return`<div class="grab"></div><h3>Amazon email script</h3><p class="note">A small script that lives in your <b>jwelch94@gmail.com</b> account. Every 3 days it sends new Amazon order and refund emails to Faux Pilot, which sorts the matching charges. It only reads Amazon emails, and only order numbers, Amazon’s item labels and amounts get saved.</p>
+${last?`<p class="note">Last email received: <b>${esc(last.label||last.item||'order')}</b> on ${shortD(last.date)}.</p>`:''}
+<ol class="steps"><li>Tap <b>Copy script</b> below.</li><li>On a computer, signed in as jwelch94@gmail.com, go to <b>script.google.com</b> → <b>New project</b>.</li><li>Delete what’s there, paste, and click <b>Save</b>.</li><li>Pick <b>setup</b> in the function menu at the top, click <b>Run</b>, and allow access when Google asks. It shows a “Google hasn’t verified this app” screen because it’s your own script: click Advanced → Go to project.</li></ol>
+<p class="note">Your Gmail gets a “Faux Pilot” label on the Amazon emails it has already sent, so nothing is sent twice.</p>
+<div class="err" id="scripterr">${tok===false?'Couldn’t get your private key. Check your connection and try again.':''}</div>
+<div class="btns"><button class="btn" data-a="amzcopy"${tok?'':' disabled'}>${tok?'Copy script':'Getting your key…'}</button><button class="btn sec" data-a="close">Done</button></div>`}
 
 /* ---------- CARD CHECK + ALERTS ---------- */
 // Charges are matched to payments one month later, since a bill is paid after the statement closes.
@@ -825,7 +974,7 @@ function vSettings(){const open=S.set,age=ageNow(),ra=pref('retire_age',null);
     ['acct','Banks & accounts',`${CONNS.length} connected · ${ACCTS.filter(a=>!a.closed).length} accounts`,'transfer','#2f79dc'],
     ['rules','Sorting rules',`${RULES.length} rule${RULES.length===1?'':'s'}`,'g:req','#1fa39a'],
     ['app','App',`Opens to ${STARTS[pref('start','last')].replace('Last page I used','last page')}${pref('blur',false)?' · amounts blurred':''}`,'subs','#7d8aa6'],
-    ['imp','Import from Copilot','Bring in old transactions','g:in','#c99a1e']];
+    ['imp','Imports','Copilot history and Amazon orders','g:in','#c99a1e']];
   const body={you:()=>`<section class="card"><label class="field"><span>Birthday</span><input type="date" data-c="bday" value="${esc(PROF.birthday||'')}" max="${ds(TODAY)}"></label>
 <label class="field"><span>Plan to retire at</span><select data-c="pref" data-k="retire_age">${ageOpts(ra)}</select></label><p class="note">Only used for the Retirement page. ${age?'You’re '+Math.floor(age)+'.':''}</p>
 <label class="field"><span>Sign-in email</span><input id="newemail" type="email" autocomplete="email" value="${esc(USER?.email||'')}"></label>
@@ -992,7 +1141,7 @@ function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
 <div class="ts pickfor">${esc(t.merchant)} · ${money(Math.abs(t.amt))}</div></div>
 <div class="picklist">${ks.map(k=>`<button class="pickrow${k===t.cat?' on':''}" data-a="pickset" data-v="${esc(k)}" data-s="${esc((CATS[k].n+' '+(PGN[CATS[k].p]?.[1]||'')).toLowerCase())}">${mbadge(k,CATS[k].c)}<span class="tm">${esc(CATS[k].n)}</span>${k===t.cat?'<span class="pchk" aria-label="Current">✓</span>':''}</button>`).join('')}<p class="note" id="picknone" hidden>No category matches that.</p></div>`}
 function pickFilter(v){const q=String(v||'').trim().toLowerCase();let any=0;document.querySelectorAll('.pickrow').forEach(r=>{const ok=!q||r.dataset.s.includes(q);r.hidden=!ok;if(ok)any++});const nn=$('#picknone');if(nn)nn.hidden=!!any}
-const SHEETS={invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
+const SHEETS={amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
 function openSheet(type,id){SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0}
 function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
 function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
@@ -1025,7 +1174,7 @@ const afterF=()=>{S.view=null;S.showN=120;render();refreshSheet()};
 const goTx=f=>{S.f={...F0(),...f};S.q='';S.view=null;S.showN=120;closeSheet();render();go('tx');$('#pg-tx').scrollTop=0};
 function showLogin(msg){USER=null;closeSheet();$('#pager').hidden=true;$('#pills').hidden=true;$('#main').hidden=false;$('#main').innerHTML=`<section class="card" style="max-width:460px;margin:0 auto"><h2>Sign in</h2><p class="note">Use your Supabase login for this project. Your money data is locked to your account.</p>
 <form id="lf"><label class="field"><span>Email</span><input id="le" type="email" autocomplete="username" required></label><label class="field"><span>Password</span><input id="lp" type="password" autocomplete="current-password" required></label><div class="err" id="lerr">${esc(msg||'')}</div><div class="btns"><button class="btn" type="submit">Sign in</button></div></form></section>`}
-async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render();syncAlerts();pushInit()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
+async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render();syncAlerts();pushInit();syncAmazonMail()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
 async function moveRule(id,d){const i=RULES.findIndex(r=>r.id===id),j=i+d;if(i<0||j<0||j>=RULES.length)return;[RULES[i],RULES[j]]=[RULES[j],RULES[i]];RULES.forEach((r,k)=>r.priority=(k+1)*10);render();
   try{await Promise.all([RULES[i],RULES[j]].map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))));if(RULES.some((r,k)=>k!==i&&k!==j))await Promise.all(RULES.filter((r,k)=>k!==i&&k!==j).map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))))}catch(e){fail(e)}}
 const ACT={
@@ -1047,7 +1196,9 @@ const ACT={
   tx:v=>{TMP={};openSheet('tx',v)},
   setcolor:v=>{const i=v.lastIndexOf('|');setColor(v.slice(0,i),v.slice(i+1))},
   ir:v=>{S.ir=v;store.set('ir',v);render()},
-  setsec:v=>{S.set=S.set===v?null:v;render()},
+  setsec:v=>{S.set=S.set===v?null:v;render()},amzapply:(v,b)=>amzApply(b),
+  amzscript:async()=>{TMP={amzTok:null};openSheet('amzscript');try{const{data,error}=await sb.functions.invoke('amazon-mail',{body:{action:'token'}});if(error||!data?.token)throw error||new Error('no key');TMP.amzTok=data.token}catch(e){TMP.amzTok=false}refreshSheet()},
+  amzcopy:async(v,b)=>{const txt=amzScript(TMP.amzTok);try{await navigator.clipboard.writeText(txt);b.textContent='Copied ✓'}catch(e){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();b.textContent='Copied ✓'}},amzundo:(v,b)=>amzUndo(b),
   revok:v=>{saveTx(v,{manual_category:true})},revmore:()=>{S.revAll=true;render()},
   revall:async()=>{const ids=T.filter(autoSorted).map(t=>t.id);if(!ids.length)return;localPatch(ids,{manual_category:true});recalc();try{await dbUpdateTx(ids,{manual_category:true});toast(ids.length+' marked as right')}catch(e){fail(e);reload()}},
   reviewoff:()=>{setPref('review',false);render();go('tx');toast('Review mode is off')},
@@ -1067,7 +1218,7 @@ const ACT={
   pickcat:v=>{const t=TB[v];if(!t)return;TMP={};if(t.split){openSheet('tx',v);return}openSheet('pick',v);const i=$('#catq');if(i)i.focus({preventScroll:true})},
   pickset:async k=>{const id=SH&&SH.id,t=TB[id];closeSheet();if(!t||!CATS[k]||(k===t.cat&&!t.split))return;
     if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}
-    saveTx(id,{category_id:k,manual_category:true,flag:null});toast(t.merchant+' → '+CATS[k].n)},close:()=>closeSheet(),
+    saveTx(id,{category_id:k,manual_category:true,flag:null});amzLearn(t,k);toast(t.merchant+' → '+CATS[k].n)},close:()=>closeSheet(),
   filters:()=>openSheet('filters'),clearf:()=>{S.f=F0();S.q='';afterF()},
   view:k=>{const v=k[0]==='p'?PRESETS[+k.slice(1)]:VIEWS[+k.slice(1)];if(!v)return;S.f={...F0(),...clone(v.s.f||{})};S.sort=v.s.sort||'date-desc';S.group=v.s.group||'none';S.q=v.s.q||'';S.showN=120;S.view=k;render()},
   saveview:()=>openSheet('saveview'),
@@ -1118,7 +1269,7 @@ const CHG={colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colki
   pref:(v,el)=>{const k=el.dataset.k,n=el.type==='number'||k==='retire_age';setPref(k,v===''?null:n?+v:v);render()},
   prefb:(v,el)=>{setPref(el.dataset.k,el.checked);applyPrefs();render();if(el.dataset.k==='review')toast(el.checked?'Review tab added next to Transactions':'Review tab removed')},
   sort:v=>{S.sort=v;S.view=null;S.showN=120;renderList()},group:v=>{S.group=v;S.view=null;renderList()},
-  txcat:async v=>{const t=TB[SH.id];if(!v)return;if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}saveTx(t.id,{category_id:v,manual_category:true,flag:null})},
+  txcat:async v=>{const t=TB[SH.id];if(!v)return;if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}saveTx(t.id,{category_id:v,manual_category:true,flag:null});amzLearn(t,v)},
   txnote:v=>saveTx(SH.id,{note:v.trim()||null}),txexcl:(v,el)=>saveTx(SH.id,{excluded:el.checked}),
   cf:(v,el)=>{const c=EDIT.conds[+el.dataset.k];c.f=v;c.op=Object.keys(OPS[v])[0];c.v={account:ACCTS[0]?.id||'',dow:'weekend',dir:'out'}[v]||'';c.v2='';refreshSheet()},
   cop:(v,el)=>{EDIT.conds[+el.dataset.k].op=v;refreshSheet()},cvs:(v,el)=>{EDIT.conds[+el.dataset.k].v=v;updatePreview()},
@@ -1127,7 +1278,8 @@ const CHG={colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colki
   budamt:async(v,el)=>{const c=el.dataset.k;try{if(v===''||!(+v>0)){await q(sb.from('money_budgets').delete().eq('category_id',c));delete BUD[c]}else{await q(sb.from('money_budgets').upsert({owner:USER.id,category_id:c,amount:+v,rollover:false},{onConflict:'owner,category_id'}));BUD[c]={a:+v,roll:false}}recalc()}catch(e){fail(e)}},
   budroll:async(v,el)=>{const c=el.dataset.k;if(!BUD[c])return;try{await q(sb.from('money_budgets').update({rollover:el.checked}).eq('category_id',c));BUD[c].roll=el.checked;recalc()}catch(e){fail(e)}},
   splitcat:(v,el)=>{TMP.split[+el.dataset.k].cat=v},
-  impfile:(v,el)=>{const f=el.files&&el.files[0];if(f)importCopilot(f);el.value=''}};
+  impfile:(v,el)=>{const f=el.files&&el.files[0];if(f)importCopilot(f);el.value=''},
+  amzfile:(v,el)=>{const f=el.files&&el.files[0];if(f)importAmazon(f);el.value=''}};
 const LIVE={catq:v=>{TMP.cq=v;pickFilter(v)},
   rname:v=>{EDIT.name=v},rtags:v=>{EDIT.act.tags=v},rren:v=>{EDIT.act.rename=v},
   cv:(v,el)=>{EDIT.conds[+el.dataset.k].v=v;updatePreview()},cv2:(v,el)=>{EDIT.conds[+el.dataset.k].v2=v;updatePreview()},
