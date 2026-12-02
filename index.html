@@ -527,7 +527,7 @@ function recData(){const labels={};for(const t of T)if(isRec(t))(labels[t.recurr
     const unpaid=due.slice(paidN),left=unpaid.length*amt,nextDay=unpaid[0]??due[0]??days[0]??mday;
     if(due.length&&unpaid.length)next=ds(new Date(y,mo,unpaid[0]));
     const dayText=f==='twice'?ord(days[0])+' & '+ord(days[1]):f==='weekly'?DNL[pd(last.date).getDay()]+'s':f==='biweekly'?'Every other '+DNL[pd(last.date).getDay()]:ord(nextDay);
-    out.push({label:l,f,fl:FREQ[f],set:!!FREQ[cfg.f],amt,cat:last.cat,days,paidN,expN:due.length,paid:due.length>0&&paidN>=due.length,paidAmt,left,nextDay,day:nextDay,dayText,next,
+    out.push({label:l,f,fl:FREQ[f],set:!!FREQ[cfg.f],amt,due,cat:last.cat,days,paidN,expN:due.length,paid:due.length>0&&paidN>=due.length,paidAmt,left,nextDay,day:nextDay,dayText,next,
       active:(TODAY-pd(last.date))/864e5<=Math.max(62,FDAYS[f]*1.6),last:last.date,dueNow:due.length>0,ts})}
   return out.sort((a,b)=>a.day-b.day||a.label.localeCompare(b.label))}
 function setRecCfg(l,p){const all_={...(PROF.prefs.recs||{})},c={...(all_[l]||{}),...p};for(const k of Object.keys(c))if(c[k]==null||c[k]===''||Number.isNaN(c[k]))delete c[k];if(Object.keys(c).length)all_[l]=c;else delete all_[l];setPref('recs',all_)}
@@ -541,8 +541,11 @@ function vDash(){
   const k=MONTHS.at(-1),day=TODAY.getDate(),dim=new Date(TODAY.getFullYear(),TODAY.getMonth()+1,0).getDate();
   const items=topItems().filter(i=>!i.income),tb=items.reduce((a,i)=>a+(budOf(i)||0),0);
   const daily=new Array(dim).fill(0);for(const t of T){if(mk(t.date)!==k||t.exclude)continue;for(const l of t.lines)if(isSpend(l.cat))daily[+t.date.slice(8)-1]-=l.amt}
-  let c=0;const cc=daily.map((v,i)=>i<day?(c+=v):null),spent=cc[day-1]||0,pace=tb*day/dim,under=pace-spent,left=tb-spent;
-  D.pace={cc,dim,day,tb,under};
+  // Pace: each recurring bill is expected on its due day; the rest of the budget spreads evenly over the month.
+  const rday=new Array(dim).fill(0);for(const r of recData())if(r.active&&r.dueNow&&CATS[r.cat]&&isSpend(r.cat))for(const d of r.due)rday[Math.min(d,dim)-1]+=r.amt;
+  let rt=0;const rcum=rday.map(v=>rt+=v),flex=Math.max(0,tb-Math.min(rt,tb)),pc=rcum.map((v,i)=>Math.min(tb,v+flex*(i+1)/dim));
+  let c=0;const cc=daily.map((v,i)=>i<day?(c+=v):null),spent=cc[day-1]||0,pace=pc[day-1]||0,under=pace-spent,left=tb-spent;
+  D.pace={cc,dim,day,tb,under,pc};
   const sug=untracked().slice(0,2),recs=recData().filter(r=>r.active&&r.left>0).sort((a,b)=>a.nextDay-b.nextDay).slice(0,6);
   const bitems=items.map(i=>({...i,b:budOf(i),s:spentOf(i,k)})).filter(i=>i.b).sort((a,b)=>b.s/b.b-a.s/a.b);
   return`${alertCards()}<section class="card hero"><div style="text-align:center">${tb?`<div class="mid">${money(Math.abs(left),false)} ${left>=0?'left':'over'}</div><div class="sub">out of ${money(tb,false)} budgeted</div>`:`<div class="mid">${money(spent,false)} spent</div><div class="sub">in ${MNL[TODAY.getMonth()]} · set budgets on the Categories page</div>`}</div>
@@ -590,8 +593,8 @@ ${f==='twice'?`<div class="field"><span>Due days</span><div class="row2"><label>
 
 /* ---------- extra charts ---------- */
 CH.pace=s=>{const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;const d=D.pace,P={l:10,r:16,t:30,b:12},iw=W-P.l-P.r,ih=H-P.t-P.b;
-  const hi=Math.max(d.tb,...d.cc.filter(v=>v!=null),1)*1.05,X=i=>P.l+i*iw/(d.dim-1),Y=v=>P.t+ih-v/hi*ih,pace=i=>d.tb*(i+1)/d.dim;
-  let h=d.tb?`<line x1="${X(0)}" y1="${Y(pace(0))}" x2="${X(d.dim-1)}" y2="${Y(d.tb)}" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round"/>`:'';
+  const hi=Math.max(d.tb,...d.cc.filter(v=>v!=null),1)*1.05,X=i=>P.l+i*iw/(d.dim-1),Y=v=>P.t+ih-v/hi*ih,pace=i=>d.pc[i];
+  let h=d.tb?`<polyline points="${d.pc.map((v,i)=>X(i)+','+Y(v)).join(' ')}" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round" stroke-linejoin="round"/>`:'';
   for(let i=1;i<d.day;i++){const over=d.tb&&d.cc[i]>pace(i);h+=`<line x1="${X(i-1)}" y1="${Y(d.cc[i-1])}" x2="${X(i)}" y2="${Y(d.cc[i])}" stroke="${over?'#ff7a5c':'#ffffff'}" stroke-width="4" stroke-linecap="round"/>`}
   const ex=X(d.day-1),ey=Y(d.cc[d.day-1]||0);h+=`<circle cx="${ex}" cy="${ey}" r="7" fill="#123f98" stroke="${d.under>=0?'#fff':'#ff7a5c'}" stroke-width="4"/>`;
   if(d.tb){const txt=money(Math.abs(d.under),false)+(d.under>=0?' under':' over'),w=txt.length*8.6+20,bx=Math.min(Math.max(ex-w/2,2),W-w-2),by=ey+16+28>H?ey-44:ey+16;
