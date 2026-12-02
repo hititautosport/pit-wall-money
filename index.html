@@ -894,9 +894,9 @@ function sendAmazonEmails() {
 }
 `;
 function shAmzScript(){const tok=TMP.amzTok,last=AMAIL.length?AMAIL[AMAIL.length-1]:null;
-  return`<div class="grab"></div><h3>Amazon email script</h3><p class="note">A small script that lives in your <b>jwelch94@gmail.com</b> account. Every 3 days it sends new Amazon order and refund emails to Faux Pilot, which sorts the matching charges. It only reads Amazon emails, and only order numbers, Amazon’s item labels and amounts get saved.</p>
+  return`<div class="grab"></div><h3>Amazon email script</h3><p class="note">A small script that lives in the Gmail account that gets your Amazon emails. Every 3 days it sends new Amazon order and refund emails to Faux Pilot, which sorts the matching charges. It only reads Amazon emails, and only order numbers, Amazon’s item labels and amounts get saved.</p>
 ${last?`<p class="note">Last email received: <b>${esc(last.label||last.item||'order')}</b> on ${shortD(last.date)}.</p>`:''}
-<ol class="steps"><li>Tap <b>Copy script</b> below.</li><li>On a computer, signed in as jwelch94@gmail.com, go to <b>script.google.com</b> → <b>New project</b>.</li><li>Delete what’s there, paste, and click <b>Save</b>.</li><li>Pick <b>setup</b> in the function menu at the top, click <b>Run</b>, and allow access when Google asks. It shows a “Google hasn’t verified this app” screen because it’s your own script: click Advanced → Go to project.</li></ol>
+<ol class="steps"><li>Tap <b>Copy script</b> below.</li><li>On a computer, signed in to that Gmail, go to <b>script.google.com</b> → <b>New project</b>.</li><li>Delete what’s there, paste, and click <b>Save</b>.</li><li>Pick <b>setup</b> in the function menu at the top, click <b>Run</b>, and allow access when Google asks. It shows a “Google hasn’t verified this app” screen because it’s your own script: click Advanced → Go to project.</li></ol>
 <p class="note">Your Gmail gets a “Faux Pilot” label on the Amazon emails it has already sent, so nothing is sent twice.</p>
 <div class="err" id="scripterr">${tok===false?'Couldn’t get your private key. Check your connection and try again.':''}</div>
 <div class="btns"><button class="btn" data-a="amzcopy"${tok?'':' disabled'}>${tok?'Copy script':'Getting your key…'}</button><button class="btn sec" data-a="close">Done</button></div>`}
