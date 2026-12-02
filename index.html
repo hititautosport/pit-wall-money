@@ -1046,15 +1046,29 @@ const fv=(pv,r,yrs)=>pv*Math.pow(1+r,yrs),fvm=(pm,r,yrs)=>{const m=r/12,n=Math.r
 function mortgageAcct(){return ACCTS.find(a=>a.t==='loan'&&!a.closed&&(/mortgage/i.test(a.sub)||/mortgage|home loan/i.test(a.n)))}
 function payoff(B,rate,pay){const r=rate/1200;if(!(B>0)||!(pay>0))return null;if(r&&pay<=B*r)return{never:true};const n=r?Math.ceil(-Math.log(1-r*B/pay)/Math.log(1+r)):Math.ceil(B/pay);return{n,interest:Math.max(0,n*pay-B)}}
 const inMonths=n=>{const d=new Date(TODAY.getFullYear(),TODAY.getMonth()+n,1);return MNL[d.getMonth()]+' '+d.getFullYear()},yrsMo=n=>{const y=Math.floor(n/12),m=n%12;return[y?y+' yr'+(y>1?'s':''):'',m?m+' mo':''].filter(Boolean).join(' ')||'0 mo'};
+// Money going into a specific account on a schedule (like a 401(k) from each paycheck), compounded each time it goes in.
+const CFREQ={biweekly:['Every 2 weeks (each paycheck)',26,'every 2 weeks'],twice:['Twice a month',24,'twice a month'],weekly:['Every week',52,'a week'],monthly:['Every month',12,'a month']};
+const contribOf=id=>{const c=(PROF.prefs.contrib||{})[id];return c&&+c.amt>0?{amt:+c.amt,f:CFREQ[c.f]?c.f:'biweekly'}:null};
+const cfv=(c,r,yrs)=>{if(!c)return 0;const k=CFREQ[c.f][1],n=Math.round(yrs*k),i=Math.pow(1+r,1/k)-1;return i?c.amt*((Math.pow(1+i,n)-1)/i):c.amt*n};
+const cShort=c=>money(c.amt,c.amt%1!==0)+' '+CFREQ[c.f][2];
+function setContrib(id,p){const all_={...(PROF.prefs.contrib||{})},c={...(all_[id]||{}),...p};if(!(+c.amt>0))delete all_[id];else all_[id]={amt:+c.amt,f:CFREQ[c.f]?c.f:'biweekly'};setPref('contrib',all_)}
+function retBase(){const age=ageNow(),g=GROW[pref('grow','avg')]?pref('grow','avg'):'avg';let ra=+pref('retire_age',0);if(age!=null&&(!ra||ra<=age))ra=Math.max(Math.ceil(age)+1,60);return{age,ra,yrs:age==null?0:ra-age,stock:GROW[g][1]}}
+function shContrib(id){const a=AC[id];if(!a)return'';const{ra,yrs,stock}=retBase(),rate=acctRate(a,stock),c=contribOf(id),f=c?c.f:((PROF.prefs.contrib||{})[id]?.f||'biweekly');
+  return`<div class="grab"></div><div class="shead">${kbadge(a.t)}<div><h3>Adding to ${esc(a.s)}</h3><div class="ts wrap2">${money(a.bal,false)} now · grows about ${(rate*100).toFixed(1)}%/yr</div></div></div>
+<p class="note">What goes into this account on a schedule, like your 401(k) from each paycheck. Include any employer match. Each deposit starts growing as soon as it goes in.</p>
+<label class="field"><span>Amount each time</span><input type="number" inputmode="decimal" step="0.01" data-c="cbamt" value="${c?esc(c.amt):''}" placeholder="0"></label>
+<div class="field"><span>How often</span><div class="chips">${Object.entries(CFREQ).map(([k,[n]])=>`<button class="chip${f===k?' on':''}" data-a="cbfreq" data-v="${k}" aria-pressed="${f===k}">${n}</button>`).join('')}</div></div>
+${c?`<div class="calcout"><div><span class="ts">That’s about</span><b>${money(c.amt*CFREQ[f][1]/12,false)}/mo</b><span class="ts">${money(c.amt*CFREQ[f][1],false)} a year</span></div><div><span class="ts">By ${ra} these alone grow to</span><b class="pos">${money(cfv(c,rate,yrs),false)}</b><span class="ts">${money(c.amt*Math.round(yrs*CFREQ[f][1]),false)} put in</span></div></div>`:''}
+<div class="btns"><button class="btn" data-a="close">Done</button>${c?'<button class="btn sec" data-a="cbdel">Remove</button>':''}</div>`}
 const numIn=(k,ph,pre='$',step='1')=>`<span class="numin">${pre?`<i>${pre}</i>`:''}<input type="number" inputmode="decimal" step="${step}" data-c="pref" data-k="${k}" value="${esc(pref(k,'')??'')}" placeholder="${esc(ph)}"></span>`;
 function vRet(){const age=ageNow();
   if(age==null)return`<section class="card hero"><div class="lbl">Retirement</div><div class="mid" style="margin:6px 0">When’s your birthday?</div><p class="sub">It’s used to work out how many years you have to grow your money.</p><label class="field"><span>Birthday</span><input type="date" data-c="bday" max="${ds(TODAY)}"></label></section>`;
   const inv=ACCTS.filter(a=>isInv(a)&&!a.closed&&a.bal!=null),g=GROW[pref('grow','avg')]?pref('grow','avg'):'avg',stock=GROW[g][1];
   let ra=+pref('retire_age',0);if(!ra||ra<=age)ra=Math.max(Math.ceil(age)+1,60);const yrs=ra-age,add=+pref('monthly',0)||0;
-  const rows=inv.map(a=>{const r=acctRate(a,stock);return{a,r,now:a.bal,then:fv(a.bal,r,yrs)}}).sort((x,y)=>y.then-x.then);
+  const rows=inv.map(a=>{const r=acctRate(a,stock),c=contribOf(a.id);return{a,r,c,now:a.bal,then:fv(a.bal,r,yrs)+cfv(c,r,yrs)}}).sort((x,y)=>y.then-x.then);
   const now=rows.reduce((x,r)=>x+r.now,0),grow=rows.reduce((x,r)=>x+r.then,0),addv=fvm(add,stock,yrs),total=grow+addv,mo=total*.04/12;
   const blend=now?rows.reduce((x,r)=>x+r.r*r.now,0)/now:stock;
-  const pts=[];for(let y=0;y<=Math.ceil(yrs);y++){const t=Math.min(y,yrs);pts.push(rows.reduce((x,r)=>x+fv(r.now,r.r,t),0)+fvm(add,stock,t))}
+  const pts=[];for(let y=0;y<=Math.ceil(yrs);y++){const t=Math.min(y,yrs);pts.push(rows.reduce((x,r)=>x+fv(r.now,r.r,t)+cfv(r.c,r.r,t),0)+fvm(add,stock,t))}
   D.ret={series:[{v:pts,c:'#a6dcff',fill:true,end:true}],labels:(()=>{const n=pts.length,st=Math.max(1,Math.ceil((n-1)/4));return pts.map((_,i)=>i===0?'Now':i===n-1?'Age '+ra:(i%st===0&&i<n-1-st*.6)?'Age '+Math.round(age+i):'')})()};
   // what you'll need
   const need=+pref('need',0)||0,target=need*12/.04,gap=target-total,ann=fvm(1,stock,yrs),more=gap>0&&ann?gap/ann:0;
@@ -1067,11 +1081,11 @@ ${total<1?'':`<div class="fig sm" style="margin-top:6px"><svg data-chart="ret" r
 <p class="sub" style="text-align:center;margin-top:8px">Stocks growing ${(stock*100).toFixed(stock===.116?1:0)}% a year after inflation${g==='recent'?' (2015–2025 S&P 500)':g==='avg'?' (long-run S&P 500)':''}</p></section>
 <div class="grid two" style="margin-top:14px">
 <section class="card"><div class="ch"><h2>How it adds up</h2><span class="ts">${Math.round(yrs*10)/10} years</span></div>
-<div class="arow"><span class="tm">You add each month</span><span></span>${numIn('monthly','0')}</div>
-${rows.map(r=>`<div class="arow"><span class="tm rowi">${kbadge(r.a.t)}<span>${esc(r.a.s)}<span class="ts" style="display:block">${money(r.now,false)} now · ${(r.r*100).toFixed(1)}%/yr</span></span></span><span></span><span class="ta">${money(r.then,false)}</span></div>`).join('')||'<p class="note">No investment accounts yet. Connect them on the Investments page, or this just counts what you add.</p>'}
-${add?`<div class="arow"><span class="tm rowi">${mbadge('g:in','#58aef0')}<span>Money you add<span class="ts" style="display:block">${money(add,false)}/month for ${Math.round(yrs)} years</span></span></span><span></span><span class="ta">${money(addv,false)}</span></div>`:''}
+${rows.map(r=>`<button class="arow" data-a="contrib" data-v="${r.a.id}"><span class="tm rowi">${kbadge(r.a.t)}<span>${esc(r.a.s)}<span class="ts" style="display:block">${money(r.now,false)} now · ${(r.r*100).toFixed(1)}%/yr</span><span class="ts" style="display:block">${r.c?'<b class="pos">+ '+esc(cShort(r.c))+'</b>':'<span class="pos">+ Add what you put in</span>'}</span></span></span><span></span><span class="ta">${money(r.then,false)}</span></button>`).join('')||'<p class="note">No investment accounts yet. Connect them on the Investments page, or this just counts what you add.</p>'}
+<div class="arow"><span class="tm">Other savings/mo<span class="ts" style="display:block">Not in an account above</span></span><span></span>${numIn('monthly','0')}</div>
+${add?`<div class="arow"><span class="tm rowi">${mbadge('g:in','#58aef0')}<span>Other savings<span class="ts" style="display:block">${money(add,false)}/month for ${Math.round(yrs)} years</span></span></span><span></span><span class="ta">${money(addv,false)}</span></div>`:''}
 <div class="arow tot"><span class="tm">Total at ${ra}</span><span></span><span class="ta">${money(total,false)}</span></div>
-<p class="note">All in today’s dollars, so you can compare it to prices now. Markets go up and down year to year; this is an average, not a promise. Include your employer match in what you add.</p></section>
+<p class="note">All in today’s dollars, so you can compare it to prices now. Markets go up and down year to year; this is an average, not a promise. Tap an account to add what you put into it each paycheck, including any employer match.</p></section>
 <section class="card"><h2>What you’ll need</h2><div class="arow"><span class="tm">Monthly spending</span><span></span>${numIn('need','4000')}</div>
 ${need?`<div class="calcout"><div><span class="ts">You’d need about</span><b>${money(target,false)}</b><span class="ts">25 × a year of spending (the 4% rule)</span></div>
 <div><span class="ts">${gap<=0?'You’re on track':'Short by'}</span><b class="${gap<=0?'pos':'neg'}">${gap<=0?'+'+money(-gap,false):money(gap,false)}</b><span class="ts">${gap<=0?'with '+money(-gap,false)+' to spare at '+ra:'add about '+money(more,false)+' more a month to close it'}</span></div></div>`:'<p class="note">Enter what you’d spend each month and it shows how much you need saved and whether you’re on track.</p>'}</section>
@@ -1189,7 +1203,7 @@ function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
 <div class="ts pickfor">${esc(t.merchant)} · ${money(Math.abs(t.amt))}</div></div>
 <div class="picklist">${ks.map(k=>`<button class="pickrow${k===t.cat?' on':''}" data-a="pickset" data-v="${esc(k)}" data-s="${esc((CATS[k].n+' '+(PGN[CATS[k].p]?.[1]||'')).toLowerCase())}">${mbadge(k,CATS[k].c)}<span class="tm">${esc(CATS[k].n)}</span>${k===t.cat?'<span class="pchk" aria-label="Current">✓</span>':''}</button>`).join('')}<p class="note" id="picknone" hidden>No category matches that.</p></div>`}
 function pickFilter(v){const q=String(v||'').trim().toLowerCase();let any=0;document.querySelectorAll('.pickrow').forEach(r=>{const ok=!q||r.dataset.s.includes(q);r.hidden=!ok;if(ok)any++});const nn=$('#picknone');if(nn)nn.hidden=!!any}
-const SHEETS={rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
+const SHEETS={contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
 function openSheet(type,id){SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0}
 function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
 function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
@@ -1233,6 +1247,8 @@ const ACT={
   budone:key=>openSheet('budone',key),
   savebud:async key=>{const v=$('#budv').value;if(v===''||!(+v>=0)){$('#buderr').textContent='Enter an amount.';return}try{await q(sb.from('money_budgets').upsert({owner:USER.id,category_id:key,amount:+v,rollover:false},{onConflict:'owner,category_id'}));BUD[key]={a:+v,roll:false};closeSheet();recalc();toast('Budget saved')}catch(e){fail(e)}},
   delbud:async key=>{try{await q(sb.from('money_budgets').delete().eq('category_id',key));delete BUD[key];closeSheet();recalc();toast('Budget removed')}catch(e){fail(e)}},
+  contrib:id=>{TMP={};openSheet('contrib',id)},cbfreq:f=>{const id=SH.id;if(contribOf(id))setContrib(id,{f});else PROF.prefs.contrib={...(PROF.prefs.contrib||{}),[id]:{amt:0,f}};render();refreshSheet()},
+  cbdel:()=>{setContrib(SH.id,{amt:0});closeSheet();render();toast('Removed')},
   recgo:l=>goTx({rec:l}),recedit:l=>{TMP={};openSheet('rec',l)},
   recfreq:f=>{if(!SH)return;setRecCfg(SH.id,{f});render();refreshSheet()},
   recrename:async()=>{const l=SH.id,n=$('#recname').value.trim();if(!n||n===l||n==='-')return;if(recData().some(r=>r.label===n)){toast('There’s already one called '+n);return}
@@ -1326,6 +1342,7 @@ const CHG={colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colki
   txrec:v=>{const t=TB[SH.id];if(v==='__new'){TMP.newrec=true;refreshSheet();const i=$('#newrec');if(i){i.focus();i.select()}return}setTxRec(t,v)},
   recday:(v,el)=>{const n=Math.round(+v);setRecCfg(SH.id,{[el.dataset.k]:v!==''&&n>=1&&n<=31?n:null});render();refreshSheet()},
   recamt:v=>{setRecCfg(SH.id,{amt:+v>0?r2(+v):null});render();refreshSheet()},
+  cbamt:v=>{const prev=(PROF.prefs.contrib||{})[SH.id];setContrib(SH.id,{amt:+v>0?r2(+v):0,f:prev?.f});render();refreshSheet()},
   txnote:v=>saveTx(SH.id,{note:v.trim()||null}),txexcl:(v,el)=>saveTx(SH.id,{excluded:el.checked}),
   cf:(v,el)=>{const c=EDIT.conds[+el.dataset.k];c.f=v;c.op=Object.keys(OPS[v])[0];c.v={account:ACCTS[0]?.id||'',dow:'weekend',dir:'out'}[v]||'';c.v2='';refreshSheet()},
   cop:(v,el)=>{EDIT.conds[+el.dataset.k].op=v;refreshSheet()},cvs:(v,el)=>{EDIT.conds[+el.dataset.k].v=v;updatePreview()},
