@@ -48,6 +48,7 @@ h2{font-size:24px;margin:0 0 10px}h3{font-size:26px;margin:0}h4{font-size:19px;m
 .big{font-size:clamp(42px,12vw,60px);font-weight:700;white-space:nowrap}
 .mid{font-size:32px;font-weight:700;white-space:nowrap}
 .sub{font-size:14px;opacity:.85}
+.perday{font-size:22px;font-weight:600;opacity:.9;margin-top:2px;white-space:nowrap}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:10px 0 2px}.legend.light{color:rgba(255,255,255,.85)}
 .legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
 .legend i.dash{background:repeating-linear-gradient(90deg,rgba(255,255,255,.6) 0 4px,transparent 4px 7px)}
@@ -545,10 +546,12 @@ function vDash(){
   const rday=new Array(dim).fill(0);for(const r of recData())if(r.active&&r.dueNow&&CATS[r.cat]&&isSpend(r.cat))for(const d of r.due)rday[Math.min(d,dim)-1]+=r.amt;
   let rt=0;const rcum=rday.map(v=>rt+=v),flex=Math.max(0,tb-Math.min(rt,tb)),pc=rcum.map((v,i)=>Math.min(tb,v+flex*(i+1)/dim));
   let c=0;const cc=daily.map((v,i)=>i<day?(c+=v):null),spent=cc[day-1]||0,pace=pc[day-1]||0,under=pace-spent,left=tb-spent;
+  // Per day: what's left after the bills still due this month, spread over the days left (today included).
+  const billsLeft=recData().filter(r=>r.active&&r.left>0&&CATS[r.cat]&&isSpend(r.cat)).reduce((a,r)=>a+r.left,0),perDay=Math.max(0,left-billsLeft)/(dim-day+1);
   D.pace={cc,dim,day,tb,under,pc};
   const sug=untracked().slice(0,2),recs=recData().filter(r=>r.active&&r.left>0).sort((a,b)=>a.nextDay-b.nextDay).slice(0,6);
   const bitems=items.map(i=>({...i,b:budOf(i),s:spentOf(i,k)})).filter(i=>i.b).sort((a,b)=>b.s/b.b-a.s/a.b);
-  return`${alertCards()}<section class="card hero"><div style="text-align:center">${tb?`<div class="mid">${money(Math.abs(left),false)} ${left>=0?'left':'over'}</div><div class="sub">out of ${money(tb,false)} budgeted</div>`:`<div class="mid">${money(spent,false)} spent</div><div class="sub">in ${MNL[TODAY.getMonth()]} · set budgets on the Categories page</div>`}</div>
+  return`${alertCards()}<section class="card hero"><div style="text-align:center">${tb?`<div class="mid">${money(Math.abs(left),false)} ${left>=0?'left':'over'}</div><div class="perday">${money(perDay,false)} a day</div>`:`<div class="mid">${money(spent,false)} spent</div><div class="sub">in ${MNL[TODAY.getMonth()]} · set budgets on the Categories page</div>`}</div>
 <div class="fig sm" style="margin-top:8px"><svg data-chart="pace" role="img" aria-label="Spending so far this month against your budget pace"></svg></div></section>
 <div class="grid two" style="margin-top:14px">
 ${sug.length?`<section class="card"><h2>Suggestions</h2>${sug.map(r=>`<div class="sug">${mbadge(r.cat,CATS[r.cat]?.c||'#2f79dc','lg')}<div><b>Track ${esc(r.m)}</b><div class="ts wrap2">Looks like a monthly bill, about ${money(r.avg)}. Add it to Recurrings?</div></div><div class="btns" style="grid-column:1/-1;margin-top:6px"><button class="btn sec" data-a="dismiss" data-v="${esc(r.m)}">Dismiss</button><button class="btn" data-a="track" data-v="${esc(r.m)}">Track</button></div></div>`).join('')}</section>`:''}
