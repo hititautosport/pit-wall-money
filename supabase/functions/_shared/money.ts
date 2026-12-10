@@ -275,7 +275,10 @@ async function syncTransactions(it: any) {
     }
     if (!t.pending) {
       const when = t.authorized_date || t.date;
-      const was = droppedPending.find((r) => !used.has(r.id) && r.account_id === account_id && Math.abs(Number(r.amount) - amount) < 0.005 && dayDiff(r.date, when) <= 10);
+      // closest purchase day wins, so two same-price charges at the same place (Monday and Friday) each keep their own day
+      const was = droppedPending
+        .filter((r) => !used.has(r.id) && r.account_id === account_id && Math.abs(Number(r.amount) - amount) < 0.005 && dayDiff(r.date, when) <= 10)
+        .sort((x, y) => dayDiff(x.date, when) - dayDiff(y.date, when))[0];
       if (was) {
         used.add(was.id);
         upserts.push({ ...was, plaid_id: t.transaction_id, source_ref: was.source === "plaid" ? t.transaction_id : was.source_ref, amount, raw_description: raw, status });
