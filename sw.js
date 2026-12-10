@@ -7,7 +7,8 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data.json(); } catch (_) { d = { title: 'Faux Pilot', body: e.data ? e.data.text() : '' }; }
   const jobs = [self.registration.showNotification(d.title || 'Faux Pilot', { body: d.body || '', icon: 'icon-192.png', tag: 'faux-pilot', data: { url: d.url || './' } })];
-  if (self.navigator && self.navigator.setAppBadge) jobs.push(self.navigator.setAppBadge(d.badge || 1).catch(() => {}));
+  // badge 0 means the badge is switched off in Settings → Notifications
+  if (self.navigator && self.navigator.setAppBadge) jobs.push((d.badge === 0 ? self.navigator.clearAppBadge() : self.navigator.setAppBadge(d.badge || 1)).catch(() => {}));
   e.waitUntil(Promise.all(jobs));
 });
 

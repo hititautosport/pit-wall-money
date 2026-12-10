@@ -175,12 +175,48 @@ export async function snapshot(owner: string, where: { item?: string; ids?: stri
   if (rows.length) await admin.from("money_balance_history").upsert(rows, { onConflict: "account_id,date" });
 }
 
+// Credit card statement balance, minimum and due date (Plaid Liabilities).
+// If the bank or Plaid plan doesn't share it, the app falls back to the due/closing days you enter.
+const NO_LIAB = ["PRODUCTS_NOT_SUPPORTED", "PRODUCT_NOT_ENABLED", "INVALID_PRODUCT", "ADDITIONAL_CONSENT_REQUIRED", "NO_LIABILITY_ACCOUNTS", "NO_ACCOUNTS"];
+// deno-lint-ignore no-explicit-any
+async function syncLiabilities(it: any) {
+  // keep asking unless the bank itself can't share it (a Plaid plan change or your OK can fix the others)
+  if (it.has_liab === false && ["PRODUCTS_NOT_SUPPORTED", "NO_LIABILITY_ACCOUNTS", "NO_ACCOUNTS"].includes(it.liab_error)) return null;
+  const { data: a } = await admin.from("money_accounts").select("id,plaid_account_id,kind").eq("plaid_item_id", it.item_id);
+  const cards = (a || []).filter((x) => x.kind === "credit" && x.plaid_account_id);
+  if (!cards.length) return null;
+  // deno-lint-ignore no-explicit-any
+  let r: any;
+  try { r = await plaid("/liabilities/get", { access_token: it.access_token, options: { account_ids: cards.map((c) => c.plaid_account_id) } }); }
+  catch (e) {
+    const code = (e as PlaidError).code || "";
+    if (code === "PRODUCT_NOT_READY") return null;
+    if (NO_LIAB.includes(code)) { await admin.from("money_plaid_items").update({ has_liab: false, liab_error: code }).eq("item_id", it.item_id); return null; }
+    throw e;
+  }
+  const by = Object.fromEntries(cards.map((c) => [c.plaid_account_id, c.id]));
+  const now = new Date().toISOString();
+  let n = 0;
+  for (const c of r.liabilities?.credit || []) {
+    const id = by[c.account_id];
+    if (!id) continue;
+    // deno-lint-ignore no-explicit-any
+    const apr = (c.aprs || []).find((x: any) => x.apr_type === "purchase_apr")?.apr_percentage ?? null;
+    await admin.from("money_accounts").update({ stmt_balance: c.last_statement_balance ?? null, stmt_date: c.last_statement_issue_date ?? null, min_payment: c.minimum_payment_amount ?? null,
+      due_date: c.next_payment_due_date ?? null, last_pay_amt: c.last_payment_amount ?? null, last_pay_date: c.last_payment_date ?? null, apr, liab_updated: now }).eq("id", id);
+    n++;
+  }
+  if (it.has_liab !== true || it.liab_error) await admin.from("money_plaid_items").update({ has_liab: true, liab_error: null }).eq("item_id", it.item_id);
+  return n;
+}
+
 export async function syncItem(itemId: string) {
   const { data: it, error } = await admin.from("money_plaid_items").select("*").eq("item_id", itemId).single();
   if (error || !it) throw new Error("Unknown bank connection");
   let res: Record<string, number> = { added: 0, matched: 0, updated: 0, removed: 0 };
   if (it.has_tx) res = await syncTransactions(it);
   const inv = await syncInvestments(it);
+  if (it.has_tx) { try { await syncLiabilities(it); } catch (e) { console.error("liabilities", itemId, e); } }
   await snapshot(it.owner, { item: itemId });
   await admin.from("money_connections").update({ last_synced: new Date().toISOString(), status: "ok", error: null }).eq("item_id", itemId);
   return { ...res, holdings: inv?.holdings ?? 0 };

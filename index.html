@@ -252,6 +252,9 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .card.alert{border:1px solid color-mix(in srgb,#e5483b 55%,transparent);background:linear-gradient(160deg,color-mix(in srgb,#e5483b 16%,var(--card)),var(--card) 70%);margin-bottom:14px}
 .alhead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start}.alhead b{font-size:17px}
 .pill.okp{background:color-mix(in srgb,#2bb673 22%,transparent);color:light-dark(#137a49,#8fe0b8)}
+.nrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:14px}.nrow .numin{max-width:130px}.nrow select{width:auto}
+.dayrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-4px 0 10px}.field.mini{margin:0}.field.mini>span{font-size:12px}
+.card.al2{margin:10px 0;padding:12px}
 .pushbox{margin:16px 0;padding:14px;border-radius:14px;background:color-mix(in srgb,#58aef0 10%,transparent);border:1px solid var(--line)}.pushbox>b{font-size:16px}
 .tx.needs{background:linear-gradient(90deg,color-mix(in srgb,#e5483b 18%,transparent),color-mix(in srgb,#e5483b 6%,transparent));box-shadow:inset 3px 0 0 #e5483b;border-radius:10px}
 .tx.needs .badge{outline:2px solid #e5483b;outline-offset:1px}
@@ -324,7 +327,7 @@ const TODAY=new Date();TODAY.setHours(0,0,0,0);
 
 /* ---------- data ---------- */
 let sb=null,USER=null;
-let AMAIL=[],ALABEL={},ALERTS=[],PROF={birthday:null,prefs:{}},HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
+let AMAIL=[],ALABEL={},ALERTS=[],DUES=[],LIAB=[],PROF={birthday:null,prefs:{}},HOLD=[],HIST=[],CATS={},PG=[],PGN={},ACCTS=[],AC={},RULES=[],BUD={},VIEWS=[],ROWS=[],SPLITS={},CONNS=[];
 let T=[],TB={},AGG={},REC=[],TAGS=[],MONTHS=[],HAB={},FIRSTINC=null;
 const KINDN={checking:'Checking',savings:'Savings',credit:'Credit card',loan:'Loan',investment:'Investment',retirement:'Retirement',crypto:'Crypto',property:'Property',other:'Other'};
 const isSpend=c=>!CATS[c].g;
@@ -967,15 +970,25 @@ function cardCheck(){const cards=ACCTS.filter(a=>a.t==='credit'&&!a.closed);if(!
   return{W,list,charged,paid,gap,warn,label:`${L(W.charged[0])}–${L(W.charged[2])}`,plabel:`${L(W.paid[0])}–${L(W.paid[2])}`,
     alert:warn?{key:'cards:'+mBack(1),title:'Card balance is building',body:`${bad.map(p=>p.a.s).join(' and ')}: ${m(bc)} charged ${L(W.charged[0])}–${L(W.charged[2])}, but only ${m(bp)} paid ${L(W.paid[0])}–${L(W.paid[2])}. About ${m(bc-bp)} carried over.`}:null}}
 const openAlerts=()=>ALERTS.filter(a=>!a.dismissed_at);
-function badge(){const n=openAlerts().length;try{if(n&&navigator.setAppBadge)navigator.setAppBadge(n).catch(()=>{});else if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{})}catch(e){}}
-async function syncAlerts(){try{const c=cardCheck();if(c?.alert&&!ALERTS.some(a=>a.key===c.alert.key)){const row={owner:USER.id,...c.alert,notified_at:new Date().toISOString()};
-    const d=await q(sb.from('money_alerts').upsert(row,{onConflict:'owner,key',ignoreDuplicates:true}).select());ALERTS.push(d?.[0]||row);render()}}catch(e){console.warn(e)}badge()}
-function alertCards(){return openAlerts().map(a=>`<section class="card alert"><div class="alhead">${mbadge('fees','#e5483b')}<div><b>${esc(a.title)}</b><div class="ts wrap2">${esc(a.body||'')}</div></div></div>
-<div class="btns"><button class="btn sec" data-a="go" data-v="cf">See your cards</button><button class="btn" data-a="dismissalert" data-v="${a.id}">Got it</button></div></section>`).join('')}
+// What to watch for (Settings → Notifications). Same defaults as the server.
+const NDEF={due:true,dueDays:5,build:true,big:true,bigAmt:500,low:true,lowAmt:300,login:true,dup:true,badge:true};
+const np=k=>({...NDEF,...(PROF.prefs.notify||{})})[k];
+let alertT;const setN=(k,v)=>{setPref('notify',{...(PROF.prefs.notify||{}),[k]:v});clearTimeout(alertT);alertT=setTimeout(syncAlerts,900)};
+function badge(){const n=np('badge')?openAlerts().length:0;try{if(n&&navigator.setAppBadge)navigator.setAppBadge(n).catch(()=>{});else if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{})}catch(e){}}
+// The server works out every heads-up (card due, big purchase, low balance…) and clears ones that no longer apply.
+async function syncAlerts(){try{const r=await plaidCall({action:'alerts'});ALERTS=r.alerts||[];DUES=r.cards||[];LIAB=r.liab||[];render()}catch(e){console.warn(e)}badge()}
+const AKIND={due:['credit','#e5483b','See your cards','go','cf'],cards:['credit','#e5483b','See your cards','go','cf'],big:['shops','#c99a1e','See it','tx'],dup:['fees','#e5483b','See it','tx'],low:['checking','#c99a1e'],login:['transfer','#e5483b','Log in','go','acct']};
+function alertRow(a,card){const[k,x]=a.key.split(':'),K=AKIND[k]||['fees','#e5483b'],icon=k==='due'||k==='cards'||k==='low'?kbadge(K[0]):mbadge(K[0],K[1]);
+  const v=K[3]==='tx'?x:K[4],btn=K[2]&&(K[3]!=='tx'||TB[x])?`<button class="btn sec" data-a="${K[3]}" data-v="${esc(v)}">${K[2]}</button>`:'';
+  return`<section class="card ${card?'alert':'inset al2'}"><div class="alhead">${icon}<div><b>${esc(a.title)}</b><div class="ts wrap2">${esc(a.body||'')}</div></div></div>
+<div class="btns">${btn}<button class="btn" data-a="dismissalert" data-v="${a.id}">Got it</button></div></section>`}
+function alertCards(){return openAlerts().map(a=>alertRow(a,true)).join('')}
+const dueOf=id=>DUES.find(d=>d.id===id);
+const dueText=d=>!d||!d.due?'':d.left==null?`Due ${shortD(d.due)}`:d.left<1?`Paid for ${shortD(d.due)} ✓`:`Pay ${money(d.left)} by ${shortD(d.due)}`;
 function cardSection(){const c=cardCheck();if(!c||!c.list.length)return'';
   return`<section class="card span"><div class="ch"><h2>Credit cards</h2><span class="pill ${c.warn?'warn':'okp'}">${c.warn?'Balance building':'Paid off'}</span></div>
 <p class="note">Charged ${c.label}, paid ${c.plabel}. Payments are matched a month later because a bill is paid after the statement closes.</p>
-${c.list.map(p=>{const g=p.gap,bad=p.bad;return`<div class="arow"><span class="tm rowi">${kbadge('credit')}<span>${esc(p.a.s)}<span class="ts" style="display:block">${money(p.charged,false)} charged · ${money(p.paid,false)} paid</span></span></span><span></span><span class="ta ${bad?'neg':''}">${bad?'+'+money(g,false):'✓'}</span></div>`}).join('')}
+${c.list.map(p=>{const g=p.gap,bad=p.bad;return`<div class="arow"><span class="tm rowi">${kbadge('credit')}<span>${esc(p.a.s)}<span class="ts" style="display:block">${money(p.charged,false)} charged · ${money(p.paid,false)} paid</span>${dueOf(p.a.id)?.due?`<span class="ts" style="display:block"><b>${esc(dueText(dueOf(p.a.id)))}</b></span>`:''}</span></span><span></span><span class="ta ${bad?'neg':''}">${bad?'+'+money(g,false):'✓'}</span></div>`}).join('')}
 <div class="arow tot"><span class="tm">${c.gap>0?'Carried over':'Paid down extra'}</span><span></span><span class="ta ${c.warn?'neg':''}">${money(Math.abs(c.gap),false)}</span></div>
 ${c.warn?'<p class="note">More went on a card than got paid off, so its balance is growing. Interest usually starts on whatever isn’t paid in full.</p>':'<p class="note">Your cards are getting paid off each month.</p>'}</section>`}
 
@@ -991,11 +1004,12 @@ async function pushOn(){if(PUSH.busy)return;PUSH.busy=true;const done=m=>{PUSH.b
     const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(PUSH.key)}),j=sub.toJSON();
     await q(sb.from('money_push_subs').upsert({endpoint:j.endpoint,owner:USER.id,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'}));PUSH.on=true;badge();done('Alerts are on')}catch(e){done('Couldn’t turn on alerts: '+(e.message||e))}}
 async function pushOff(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){await q(sb.from('money_push_subs').delete().eq('endpoint',sub.endpoint));await sub.unsubscribe()}PUSH.on=false;render();toast('Alerts are off')}catch(e){fail(e)}}
-function pushBlock(){const sa=standalone(),sup='serviceWorker' in navigator&&'PushManager' in window;
-  return`<div class="pushbox"><b>Home screen alerts</b>${!sa?`<p class="note">Add Faux Pilot to your Home Screen first: in Safari tap the Share button, then <b>Add to Home Screen</b>. Open it from that icon, sign in, and turn alerts on here. You’ll get a notification and a red badge on the icon when something needs a look, like a card balance building.</p>`:
-  !sup?'<p class="note">This phone doesn’t support alerts for home screen apps. It needs iOS 16.4 or newer.</p>':
-  PUSH.on?`<p class="note">On. You’ll get a notification and a badge on the icon when something needs a look.</p><div class="btns"><button class="btn sec" data-a="pushtest">Send a test</button><button class="btn sec" data-a="pushoff">Turn off</button></div>`:
-  `<p class="note">Get a notification and a red badge on the app icon when something needs a look, like a card balance building.</p><div class="btns"><button class="btn" data-a="pushon">Turn on alerts</button></div>`}</div>`}
+function pushBlock(){const sa=standalone(),sup='serviceWorker' in navigator&&'PushManager' in window,perm=typeof Notification!=='undefined'?Notification.permission:'default';
+  if(!sa)return`<div class="pushbox"><b>Red badge on the app icon</b><p class="note">Add Faux Pilot to your Home Screen first: in Safari tap the Share button, then <b>Add to Home Screen</b>. Open it from that icon and come back here.</p></div>`;
+  if(!sup)return'<div class="pushbox"><b>Red badge on the app icon</b><p class="note">This phone doesn’t support badges for home screen apps. It needs iOS 16.4 or newer.</p></div>';
+  return`<div class="pushbox"><label class="tog"><input type="checkbox" data-c="nbadge"${np('badge')&&perm==='granted'?' checked':''}><span><b>Red badge on the app icon</b><span class="ts" style="display:block">Shows how many things need a look. iPhone makes apps ask to allow notifications before they can show a badge, so it’ll ask once.${perm==='denied'?' <b class="neg">Notifications are blocked: turn them on in iPhone Settings → Notifications → Faux Pilot.</b>':''}</span></span></label>
+<label class="tog"><input type="checkbox" data-c="npush"${PUSH.on?' checked':''}><span><b>Pop-up notifications too</b><span class="ts" style="display:block">Optional. Without these the badge updates each time you open the app. With them, iPhone also updates the badge and shows a banner when something new comes up, even while the app is closed.</span></span></label>
+${PUSH.on?'<div class="btns"><button class="btn sec" data-a="pushtest">Send a test</button></div>':''}</div>`}
 
 /* ---------- REVIEW ---------- */
 // Two piles: rows that need a category (red), and rows the app sorted on its own that you haven't checked yet.
@@ -1026,19 +1040,41 @@ function vSettings(){const open=S.set,age=ageNow(),ra=pref('retire_age',null);
     ['you','You',PROF.birthday?`Born ${longD(PROF.birthday)}${ra?' · retire at '+ra:''}`:'Add your birthday for the retirement calculator','k:retirement','#9b59d0'],
     ['acct','Banks & accounts',`${CONNS.length} connected · ${ACCTS.filter(a=>!a.closed).length} accounts`,'transfer','#2f79dc'],
     ['rules','Sorting rules',`${RULES.length} rule${RULES.length===1?'':'s'}`,'g:req','#1fa39a'],
+    ['notif','Notifications',openAlerts().length?`${openAlerts().length} need${openAlerts().length===1?'s':''} a look`:'Card due dates, big purchases, low balance and more','fees','#e5483b'],
     ['app','App',`Opens to ${STARTS[pref('start','last')].replace('Last page I used','last page')}${pref('blur',false)?' · amounts blurred':''}`,'subs','#7d8aa6'],
     ['imp','Imports','Copilot history and Amazon orders','g:in','#c99a1e']];
   const body={you:()=>`<section class="card"><label class="field"><span>Birthday</span><input type="date" data-c="bday" value="${esc(PROF.birthday||'')}" max="${ds(TODAY)}"></label>
 <label class="field"><span>Plan to retire at</span><select data-c="pref" data-k="retire_age">${ageOpts(ra)}</select></label><p class="note">Only used for the Retirement page. ${age?'You’re '+Math.floor(age)+'.':''}</p>
 <label class="field"><span>Sign-in email</span><input id="newemail" type="email" autocomplete="email" value="${esc(USER?.email||'')}"></label>
 <div class="btns"><button class="btn sec" data-a="chgemail">Change email</button></div><p class="note">Your money stays with your account, not the email, so nothing is lost. Supabase emails a confirm link to both the old and new address; the change happens once both are clicked.</p></section>`,
-    acct:vAcct,rules:vRules,imp:vImport,
+    acct:vAcct,rules:vRules,imp:vImport,notif:vNotif,
     app:()=>`<section class="card"><label class="field"><span>When the app opens, show</span><select data-c="pref" data-k="start">${opts(STARTS,pref('start','last'))}</select></label>
 <label class="tog"><input type="checkbox" data-c="prefb" data-k="review"${pref('review',false)?' checked':''}><span><b>Review mode</b><span class="ts" style="display:block">Adds a Review tab with everything that needs a category or was sorted automatically. Handy while you're setting up; turn it off when you're done.</span></span></label>
 <label class="tog"><input type="checkbox" data-c="prefb" data-k="blur"${pref('blur',false)?' checked':''}><span><b>Blur dollar amounts</b><span class="ts" style="display:block">For using the app around other people. Tap the Faux Pilot name at the top to peek.</span></span></label>
-${pushBlock()}<div class="btns"><button class="btn sec" data-a="backup">Download a backup (CSV)</button></div><p class="note">A spreadsheet of every transaction with its category, account, tags and notes.</p></section>`};
+<div class="btns"><button class="btn sec" data-a="backup">Download a backup (CSV)</button></div><p class="note">A spreadsheet of every transaction with its category, account, tags and notes.</p></section>`};
   return rows.map(([k,n,sub,ic,col])=>`<button class="setrow${open===k?' on':''}" data-a="setsec" data-v="${k}" aria-expanded="${open===k}">${mbadge(ic,col)}<span class="tmid"><span class="tm">${n}</span><span class="ts">${esc(sub)}</span></span><span class="chev" aria-hidden="true">›</span></button>${open===k?`<div class="setbody">${body[k]()}</div>`:''}`).join('')+
   `<div class="btns" style="margin-top:18px"><button class="btn sec" data-a="signout">Sign out</button></div><p class="ts">Signed in as ${esc(USER?.email||'')}</p>`}
+const LIABMSG={ADDITIONAL_CONSENT_REQUIRED:'needs your OK to share card due dates',PRODUCT_NOT_ENABLED:'off',INVALID_PRODUCT:'off',PRODUCTS_NOT_SUPPORTED:'unsupported',NO_LIABILITY_ACCOUNTS:'unsupported'};
+function vNotif(){const op=openAlerts(),cards=ACCTS.filter(a=>a.t==='credit'&&!a.closed),man=PROF.prefs.cards||{};
+  const consent=LIAB.filter(i=>i.liab_error==='ADDITIONAL_CONSENT_REQUIRED'),off=LIAB.some(i=>LIABMSG[i.liab_error]==='off');
+  const tg=(k,t,sub,extra='')=>`<label class="tog"><input type="checkbox" data-c="nb" data-k="${k}"${np(k)?' checked':''}><span><b>${t}</b><span class="ts" style="display:block">${sub}</span>${extra&&np(k)?`<span class="nrow">${extra}</span>`:''}</span></label>`;
+  const amtIn=(k)=>`<span class="numin"><i>$</i><input type="number" inputmode="decimal" min="1" step="1" data-c="nn" data-k="${k}" value="${esc(np(k))}"></span>`;
+  const dayIn=(id,k,v,lbl)=>`<label class="field mini"><span>${lbl}</span><input type="number" inputmode="numeric" min="1" max="31" placeholder="day" data-c="cardday" data-id="${id}" data-k="${k}" value="${esc(v??'')}"></label>`;
+  return`<section class="card"><h2>Needs a look</h2>${op.length?op.map(a=>alertRow(a,false)).join(''):'<p class="note">Nothing right now.</p>'}</section>
+<section class="card"><h2>Card payments</h2>
+${cards.map(a=>{const d=dueOf(a.id),m=man[a.id]||{},fromBank=d?.source==='plaid';return`<div class="arow"><span class="tm rowi">${kbadge('credit')}<span>${esc(a.s)}<span class="ts" style="display:block">${!d||!d.due?'Add its due day below':`Due ${esc(new Date(pd(d.due)).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}))}${d.stmt!=null?` · statement ${money(d.stmt)}`:''}${d.min?` · min ${money(d.min)}`:''}`}</span><span class="ts" style="display:block">${fromBank?'From '+esc(a.inst||'your bank'):d?.due?'From the days you entered':''}</span></span></span><span></span><span class="ta ${d&&d.left>=1&&d.days<=np('dueDays')?'neg':''}">${!d||d.left==null?'—':d.left<1?'Paid ✓':money(d.left)}</span></div>
+${fromBank?'':`<div class="dayrow">${dayIn(a.id,'due',m.due,'Payment due on day')}${dayIn(a.id,'close',m.close,'Statement closes on day')}</div>`}`}).join('')||'<p class="note">No credit cards connected.</p>'}
+${consent.map(i=>`<div class="btns"><button class="btn" data-a="liabok" data-v="${esc(i.item_id)}">Let ${esc(i.institution)} share due dates</button></div><p class="note">${esc(i.institution)} can send each card’s due date, statement balance and minimum, but needs your OK once. Until then it uses the days you enter.</p>`).join('')}
+${off&&!consent.length?'<p class="note">Your bank isn’t sending due dates yet (Plaid’s Liabilities feature isn’t on for this app), so these use the days you enter. Find them in your card app: the due date and the statement closing date.</p>':''}
+<p class="note">The amount shown is the statement balance minus anything you’ve paid since it closed. Pay that by the due date and you never pay interest. Your Chase autopay doesn’t show up here until the payment actually goes through.</p></section>
+<section class="card"><h2>Let me know about</h2>
+${tg('due','Card payments coming due','What to pay and by when, so you avoid interest.',`Remind me <select data-c="nn" data-k="dueDays">${[1,2,3,5,7,10].map(n=>`<option value="${n}"${+np('dueDays')===n?' selected':''}>${n} day${n>1?'s':''}</option>`).join('')}</select> before`)}
+${tg('build','Card balance building','When more goes on your cards than gets paid off.')}
+${tg('big','Big purchases','Any single charge over this amount.',`Over ${amtIn('bigAmt')}`)}
+${tg('low','Low checking balance','When a checking account drops under this amount.',`Under ${amtIn('lowAmt')}`)}
+${tg('dup','Possible double charges','Same place, same amount, within a day of each other.')}
+${tg('login','Bank needs a new login','So transactions don’t quietly stop coming in.')}</section>
+<section class="card"><h2>On your phone</h2>${pushBlock()}</section>`}
 function ageOpts(sel,minAge){const lo=Math.max(30,Math.ceil(minAge||ageNow()||30));let h=sel==null?'<option value="">Pick an age</option>':'';for(let a=lo;a<=80;a++)h+=`<option value="${a}"${+sel===a?' selected':''}>${a}</option>`;return h}
 function backupCSV(){const c=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const rows=[['Date','Merchant','Amount','Category','Account','Tags','Note','Hidden','Bank description']].concat([...T].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>[t.date,t.merchant,t.amt.toFixed(2),t.split?t.lines.map(l=>CATS[l.cat].n+' '+Math.abs(l.amt).toFixed(2)).join(' | '):CATS[t.cat].n,AC[t.acct]?.n||'',t.tags.join(', '),t.note,t.exclude?'yes':'',t.desc]));
@@ -1282,7 +1318,7 @@ const ACT={
   chgemail:async(v,b)=>{const e=$('#newemail').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){toast('Enter a full email address');return}if(e.toLowerCase()===(USER?.email||'').toLowerCase()){toast('That’s already your sign-in email');return}
     b.textContent='Sending…';const{error}=await sb.auth.updateUser({email:e},{emailRedirectTo:location.origin+location.pathname});b.textContent='Change email';
     if(error)toast('Couldn’t change it: '+error.message);else toast('Check both inboxes and click the confirm links')},
-  pushon:()=>pushOn(),pushoff:()=>pushOff(),pushtest:async(v,b)=>{b.textContent='Sending…';try{const r=await plaidCall({action:'push_test'});toast(r.sent?'Test sent':'No phone signed up for alerts yet')}catch(e){toast('Couldn’t send: '+e.message)}b.textContent='Send a test'},
+  pushon:()=>pushOn(),pushoff:()=>pushOff(),liabok:v=>openPlaid(v,'liab'),pushtest:async(v,b)=>{b.textContent='Sending…';try{const r=await plaidCall({action:'push_test'});toast(r.sent?'Test sent':'No phone signed up for alerts yet')}catch(e){toast('Couldn’t send: '+e.message)}b.textContent='Send a test'},
   dismissalert:async id=>{const a=ALERTS.find(x=>x.id===id);if(!a)return;a.dismissed_at=new Date().toISOString();render();badge();try{await q(sb.from('money_alerts').update({dismissed_at:a.dismissed_at}).eq('id',id))}catch(e){fail(e)}},grow:v=>{setPref('grow',v);render()},backup:()=>backupCSV(),hall:()=>{S.hall=!S.hall;render()},
   invacct:v=>openSheet('invacct',v),manacct:v=>openSheet('manacct',v),
   savemanacct:async v=>{const name=$('#ma_name').value.trim(),kind=$('#ma_kind').value,inst=$('#ma_inst').value.trim(),bv=$('#ma_bal').value;
@@ -1344,6 +1380,11 @@ const ACT={
 };
 const CHG={colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colkids=el.checked},bday:v=>{saveProfile({birthday:v||null});render()},
   pref:(v,el)=>{const k=el.dataset.k,n=el.type==='number'||k==='retire_age';setPref(k,v===''?null:n?+v:v);render()},
+  nb:(v,el)=>{setN(el.dataset.k,el.checked);render()},
+  nn:(v,el)=>{const n=+v;if(n>0){setN(el.dataset.k,n);render()}},
+  cardday:(v,el)=>{const n=Math.round(+v),c={...(PROF.prefs.cards||{})},cur={...(c[el.dataset.id]||{})};cur[el.dataset.k]=v!==''&&n>=1&&n<=31?n:null;c[el.dataset.id]=cur;setPref('cards',c);clearTimeout(alertT);alertT=setTimeout(syncAlerts,900)},
+  nbadge:async(v,el)=>{if(el.checked&&typeof Notification!=='undefined'&&Notification.permission!=='granted'){const p=await Notification.requestPermission().catch(()=>'denied');if(p!=='granted'){el.checked=false;toast('iPhone said no. Turn on notifications in Settings → Notifications → Faux Pilot.');render();return}}setN('badge',el.checked);badge();render()},
+  npush:(v,el)=>{el.checked?pushOn():pushOff()},
   prefb:(v,el)=>{setPref(el.dataset.k,el.checked);applyPrefs();render();if(el.dataset.k==='review')toast(el.checked?'Review tab added on the far left':'Review tab removed')},
   sort:v=>{S.sort=v;S.view=null;S.showN=120;renderList()},group:v=>{S.group=v;S.view=null;renderList()},
   txcat:async v=>{const t=TB[SH.id];if(!v)return;if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}saveTx(t.id,{category_id:v,manual_category:true,flag:null});amzLearn(t,v)},

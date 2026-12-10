@@ -1,7 +1,7 @@
 // Plaid calls this when new transactions are ready; the daily schedule calls it too.
 // It never trusts data in the request: it only uses the item id to run a normal sync with the stored token.
 import { admin, markError, PLAID_ENV, syncItem } from "../_shared/money.ts";
-import { runAllAlerts } from "../_shared/alerts.ts";
+import { runAlerts, runAllAlerts } from "../_shared/alerts.ts";
 
 const ok = () => new Response("ok");
 
@@ -22,12 +22,13 @@ Deno.serve(async (req) => {
 
   const { webhook_type, webhook_code, item_id } = body;
   if (!item_id) return ok();
-  const { data: it } = await admin.from("money_plaid_items").select("item_id").eq("item_id", item_id).single();
+  const { data: it } = await admin.from("money_plaid_items").select("item_id,owner").eq("item_id", item_id).single();
   if (!it) return ok();
 
   if (webhook_type === "TRANSACTIONS" && ["SYNC_UPDATES_AVAILABLE", "INITIAL_UPDATE", "HISTORICAL_UPDATE", "DEFAULT_UPDATE"].includes(webhook_code)) {
+    // sync, then check for anything new worth a heads-up (big purchase, double charge, card due)
     // @ts-ignore EdgeRuntime is provided by Supabase
-    EdgeRuntime.waitUntil(syncItem(item_id).catch((e) => markError(item_id, e)));
+    EdgeRuntime.waitUntil(syncItem(item_id).catch((e) => markError(item_id, e)).then(() => runAlerts(it.owner)).catch((e) => console.error("alerts", e)));
   } else if ((webhook_type === "HOLDINGS" || webhook_type === "INVESTMENTS_TRANSACTIONS") && webhook_code === "DEFAULT_UPDATE") {
     // @ts-ignore EdgeRuntime is provided by Supabase
     EdgeRuntime.waitUntil(syncItem(item_id).catch((e) => markError(item_id, e)));

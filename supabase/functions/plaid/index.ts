@@ -1,7 +1,7 @@
 // Called by the app (signed in). Actions: ping, link, exchange, sync, remove, push_key, push_test.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { admin, linkAccounts, markError, plaid, PLAID_ENV, syncItem, WEBHOOK_URL } from "../_shared/money.ts";
-import { pushTo, vapidPublic } from "../_shared/alerts.ts";
+import { pushTo, runAlerts, vapidPublic } from "../_shared/alerts.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -28,7 +28,10 @@ Deno.serve(async (req) => {
 
     if (body.action === "link") {
       const req: Record<string, unknown> = { client_name: "Faux Pilot", user: { client_user_id: user.id }, country_codes: ["US"], language: "en", webhook: WEBHOOK_URL };
-      if (body.item_id) req.access_token = (await own(body.item_id)).access_token; // fix a login (update mode)
+      if (body.item_id) {
+        req.access_token = (await own(body.item_id)).access_token; // fix a login (update mode)
+        if (body.kind === "liab") req.additional_consented_products = ["liabilities"]; // let the bank share card due dates
+      }
       else if (body.kind === "inv") req.products = ["investments"]; // brokerages, 401(k)s, crypto
       else { req.products = ["transactions"]; req.optional_products = ["investments"]; req.transactions = { days_requested: 730 }; }
       const r = await plaid("/link/token/create", req);
@@ -60,6 +63,7 @@ Deno.serve(async (req) => {
     }
 
     // home screen alerts
+    if (body.action === "alerts") return json({ ok: true, ...(await runAlerts(user.id, { push: false })) });
     if (body.action === "push_key") return json({ key: await vapidPublic() });
     if (body.action === "push_test") {
       const sent = await pushTo(user.id, { title: "Faux Pilot alerts are on", body: "You'll get a heads-up here when something needs a look.", badge: 1 });
