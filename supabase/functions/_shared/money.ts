@@ -233,8 +233,8 @@ async function syncTransactions(it: any) {
     return { cat, rename, exclude, tags: [...new Set(tags)], kind };
   };
 
-  // existing rows this sync could touch
-  const ids = [...new Set([...added, ...modified].flatMap((t) => [t.transaction_id, t.pending_transaction_id]).filter(Boolean))];
+  // existing rows this sync could touch (removed ones too, so a pending charge can hand its row to the posted one)
+  const ids = [...new Set([...added, ...modified].flatMap((t) => [t.transaction_id, t.pending_transaction_id]).concat(removed.map((r) => r.transaction_id)).filter(Boolean))];
   // deno-lint-ignore no-explicit-any
   const byPlaid: Record<string, any> = {};
   for (let i = 0; i < ids.length; i += 300) {
@@ -250,6 +250,11 @@ async function syncTransactions(it: any) {
     copilot = await selectAll(() => admin.from("money_transactions").select("*").eq("owner", owner).eq("source", "copilot").is("plaid_id", null).in("account_id", ourAccts).gte("date", lo));
   }
   const used = new Set<string>();
+  // Pending charges the bank dropped this sync. Some banks don't say which posted charge replaced them,
+  // so a posted charge with the same account and amount within 10 days takes over that row instead.
+  // deno-lint-ignore no-explicit-any
+  const droppedPending: any[] = removed.map((r) => byPlaid[r.transaction_id]).filter((r) => r && r.status === "pending");
+  for (const t of added) if (t.pending_transaction_id && byPlaid[t.pending_transaction_id]) used.add(byPlaid[t.pending_transaction_id].id); // already claimed by its linked posted charge
   // deno-lint-ignore no-explicit-any
   const upserts: any[] = [], inserts: any[] = [];
   let matched = 0, fresh = 0;
@@ -260,11 +265,22 @@ async function syncTransactions(it: any) {
     if (!account_id) continue;
     const amount = r2(-t.amount), raw = t.original_description || t.name || "", status = t.pending ? "pending" : "posted";
     const same = byPlaid[t.transaction_id];
-    if (same) { upserts.push({ ...same, date: t.date, amount, raw_description: raw, status }); continue; }
+    // A transaction keeps the date it first showed up with (usually the pending day), so it never jumps days after you've sorted it.
+    if (same) { upserts.push({ ...same, amount, raw_description: raw, status }); continue; }
     const prior = t.pending_transaction_id ? byPlaid[t.pending_transaction_id] : null;
     if (prior) {
-      upserts.push({ ...prior, plaid_id: t.transaction_id, source_ref: prior.source === "plaid" ? t.transaction_id : prior.source_ref, date: t.date, amount, raw_description: raw, status });
+      upserts.push({ ...prior, plaid_id: t.transaction_id, source_ref: prior.source === "plaid" ? t.transaction_id : prior.source_ref, amount, raw_description: raw, status });
+      used.add(prior.id);
       continue;
+    }
+    if (!t.pending) {
+      const when = t.authorized_date || t.date;
+      const was = droppedPending.find((r) => !used.has(r.id) && r.account_id === account_id && Math.abs(Number(r.amount) - amount) < 0.005 && dayDiff(r.date, when) <= 10);
+      if (was) {
+        used.add(was.id);
+        upserts.push({ ...was, plaid_id: t.transaction_id, source_ref: was.source === "plaid" ? t.transaction_id : was.source_ref, amount, raw_description: raw, status });
+        continue;
+      }
     }
     if (!t.pending) {
       let best = null, bd = 99;
@@ -281,13 +297,15 @@ async function syncTransactions(it: any) {
       }
     }
     const merchant = t.merchant_name || t.name || "Unknown";
-    const s = sort({ desc: raw, merchant, amt: amount, acct: account_id, date: t.date }, t.personal_finance_category);
-    inserts.push({ owner, account_id, date: t.date, amount, merchant: s.rename || merchant, raw_description: raw, status, kind: s.kind, category_id: s.cat, manual_category: false, tags: s.tags, excluded: s.exclude, source: "plaid", source_ref: t.transaction_id, plaid_id: t.transaction_id });
+    // New rows use the day the charge was authorized (when you actually paid), falling back to Plaid's date.
+    const date = t.authorized_date || t.date;
+    const s = sort({ desc: raw, merchant, amt: amount, acct: account_id, date }, t.personal_finance_category);
+    inserts.push({ owner, account_id, date, amount, merchant: s.rename || merchant, raw_description: raw, status, kind: s.kind, category_id: s.cat, manual_category: false, tags: s.tags, excluded: s.exclude, source: "plaid", source_ref: t.transaction_id, plaid_id: t.transaction_id });
     fresh++;
   }
   for (const t of modified) {
     const row = byPlaid[t.transaction_id];
-    if (row) upserts.push({ ...row, date: t.date, amount: r2(-t.amount), raw_description: t.original_description || t.name || row.raw_description, status: t.pending ? "pending" : "posted" });
+    if (row) upserts.push({ ...row, amount: r2(-t.amount), raw_description: t.original_description || t.name || row.raw_description, status: t.pending ? "pending" : "posted" });
   }
   // de-duplicate upserts by id (last wins)
   const up = Object.values(Object.fromEntries(upserts.map((u) => [u.id, u])));
