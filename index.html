@@ -77,6 +77,12 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;padding:0;accent-color:
 .toolbar{display:grid;gap:10px;margin-bottom:12px}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.row2 label{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
 .frow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.fsum{font-size:14px;color:var(--mute)}
+.tbar{display:flex;gap:8px;align-items:center}.tbar #q{flex:1;min-width:0}
+.fdd{display:inline-flex;align-items:center;gap:6px;flex:none;padding:0 12px;font-size:15px}.fdd .chev{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.toolbar.open .fdd{background:linear-gradient(180deg,#2f78e0,#1650b0);color:#fff;border-color:transparent}.toolbar.open .fdd .chev{transform:rotate(180deg)}
+.fcount{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#1650b0;color:#fff;font-size:12px;display:inline-grid;place-items:center}.toolbar.open .fcount{background:#fff;color:#1650b0}
+.fpanel{display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--line);animation:fdrop .18s ease-out}@keyframes fdrop{from{opacity:0;transform:translateY(-4px)}}
+.fmini{gap:8px}.fmini .fsum{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sumline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--mute);padding:0 6px 6px;font-weight:600}
 .tx{all:unset;box-sizing:border-box;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:10px 6px;border-bottom:1px solid var(--line);cursor:pointer}
 .tx:focus-visible{outline:3px solid #58aef0}.tx.ex .ta{text-decoration:line-through;color:var(--mute)}
@@ -686,10 +692,14 @@ function fSum(){const f=S.f,p=[RANGES[f.range]];if(f.range==='custom')p[0]=(f.fr
   if(f.type!=='all')p.push({spend:'Spending',income:'Money in',transfer:'Transfers'}[f.type]);if(f.min!==''||f.max!=='')p.push((f.min!==''?money(+f.min,false):'$0')+' – '+(f.max!==''?money(+f.max,false):'any'));
   if(f.amazon)p.push('Amazon');if(f.split)p.push('Split');if(f.owner!=='all')p.push(f.owner==='joint'?'Joint':'Mine');if(f.rec)p.push('Recurring: '+f.rec);return p.join(' · ')}
 function vTx(){const views=[...PRESETS.map((p,i)=>({...p,k:'p'+i})),...VIEWS.map((v,i)=>({...v,k:'u'+i}))],n=fCount();
-  return`<section class="card toolbar"><input id="q" type="search" placeholder="Search merchant, category, tag, note or amount" value="${esc(S.q)}" aria-label="Search transactions">
-<div class="row2"><label>Sort<select data-c="sort">${opts(SORTS,S.sort)}</select></label><label>Group by<select data-c="group">${opts(GROUPS,S.group)}</select></label></div>
+  // Search stays up top; sort, group, saved views and filters fold into the Filter & sort dropdown.
+  const vn=views.find(v=>v.k===S.view)?.name,act=n+(vn?1:0)+(S.sort!=='date-desc'?1:0)+(S.group!=='day'?1:0),open=!!S.txOpen,sum=[vn,n?fSum():''].filter(Boolean).join(' · ');
+  return`<section class="card toolbar${open?' open':''}"><div class="tbar"><input id="q" type="search" placeholder="Search transactions" value="${esc(S.q)}" aria-label="Search merchant, category, tag, note or amount">
+<button class="btn sec fdd" data-a="txopen" aria-expanded="${open}">Filter &amp; sort${act?`<span class="fcount">${act}</span>`:''}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+${!open&&sum?`<div class="frow fmini"><span class="fsum">${esc(sum)}</span><button class="link" data-a="clearf">Clear</button></div>`:''}
+${open?`<div class="fpanel"><div class="row2"><label>Sort<select data-c="sort">${opts(SORTS,S.sort)}</select></label><label>Group by<select data-c="group">${opts(GROUPS,S.group)}</select></label></div>
 <div class="chips scroll">${views.map(v=>`<button class="chip${S.view===v.k?' on':''}" data-a="view" data-v="${v.k}">${esc(v.name)}</button>`).join('')}<button class="chip" data-a="saveview">+ Save this view</button></div>
-<div class="frow"><button class="btn sec" data-a="filters">Filters${n?' · '+n:''}</button><span class="fsum">${esc(fSum())}</span>${n||S.q?'<button class="link" data-a="clearf">Clear</button>':''}</div></section>
+<div class="frow"><button class="btn sec" data-a="filters">Filters${n?' · '+n:''}</button><span class="fsum">${esc(fSum())}</span>${n||S.q?'<button class="link" data-a="clearf">Clear</button>':''}</div></div>`:''}</section>
 <section class="card" style="padding:8px 10px"><div id="txlist"></div></section>`}
 const GK={day:t=>[t.date,dayHead(t.date)],week:t=>{const d=pd(t.date);d.setDate(d.getDate()-d.getDay());return[ds(d),'Week of '+MN[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()]},month:t=>{const k=mk(t.date);return[k,MNL[+k.slice(5)-1]+' '+k.slice(0,4)]},year:t=>[t.date.slice(0,4),t.date.slice(0,4)],cat:t=>[t.gcat,CATS[t.gcat].n],grp:t=>[CATS[t.gcat].p,PGN[CATS[t.gcat].p]?.[1]||'Other'],merch:t=>[t.merchant,t.merchant],acct:t=>[t.acct,AC[t.acct]?.n||'Account'],tag:t=>[t.tags[0]||'~',t.tags[0]||'No tag']};
 const SORTF={'date-desc':(a,b)=>b.date.localeCompare(a.date),'date-asc':(a,b)=>a.date.localeCompare(b.date),'amt-desc':(a,b)=>a.view-b.view,'amt-asc':(a,b)=>b.view-a.view,'abs-desc':(a,b)=>Math.abs(b.view)-Math.abs(a.view),merch:(a,b)=>a.merchant.localeCompare(b.merchant),cat:(a,b)=>CATS[a.gcat].n.localeCompare(CATS[b.gcat].n),acct:(a,b)=>acctS(a.acct).localeCompare(acctS(b.acct))};
@@ -1424,7 +1434,7 @@ const ACT={
   pickset:async k=>{const id=SH&&SH.id,t=TB[id];closeSheet();if(!t||!CATS[k]||(k===t.cat&&!t.split))return;
     if(t.split){try{await q(sb.from('money_splits').delete().eq('transaction_id',t.id));delete SPLITS[t.id]}catch(e){return fail(e)}}
     saveTx(id,{category_id:k,manual_category:true,flag:null});amzLearn(t,k);toast(t.merchant+' → '+CATS[k].n)},close:()=>closeSheet(),
-  filters:()=>openSheet('filters'),clearf:()=>{S.f=F0();S.q='';afterF()},
+  txopen:()=>{S.txOpen=!S.txOpen;render()},filters:()=>openSheet('filters'),clearf:()=>{S.f=F0();S.q='';afterF()},
   view:k=>{const v=k[0]==='p'?PRESETS[+k.slice(1)]:VIEWS[+k.slice(1)];if(!v)return;S.f={...F0(),...clone(v.s.f||{})};S.sort=v.s.sort||'date-desc';S.group=v.s.group||(String(v.s.sort||'date-desc').startsWith('date')?'day':'none');S.q=v.s.q||'';S.showN=120;S.view=k;render()},
   saveview:()=>openSheet('saveview'),
   dosaveview:async()=>{const n=$('#vname').value.trim();if(!n){$('#vname').focus();return}const settings={sort:S.sort,group:S.group,f:clone(S.f),q:S.q};
