@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Faux Pilot · Sync Amazon</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.45 -apple-system,system-ui,sans-serif;color:#fff;background:linear-gradient(160deg,#071a45,#0b2a6b 45%,#1b4fbf)}
+.c{margin:20px;max-width:420px;padding:22px;border-radius:18px;background:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 12px 30px rgba(0,0,0,.3)}h1{font-size:19px;margin:0 0 8px}</style></head>
+<body><div class="c"><h1>Faux Pilot · Sync Amazon</h1><p id="m">Sending your Amazon orders…</p></div>
+<script>
+// Used only when amazon.com blocks the bookmark from sending directly: the orders arrive in this page's
+// address (after the #, which never leaves your phone) and this page sends them to Faux Pilot.
+(async()=>{const m=document.getElementById('m');try{
+  const h=location.hash.slice(1);if(!h)throw new Error('Nothing to send. Tap the bookmark on amazon.com again.');
+  const body=JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g,'+').replace(/_/g,'/')))));
+  history.replaceState(null,'',location.pathname);
+  const r=await fetch('https://osbjpkhxerztakdqdyql.supabase.co/functions/v1/amazon-mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Faux Pilot said '+r.status);
+  m.innerHTML='✓ Sent <b>'+j.orders+'</b> orders ('+j.items+' items).<br>Switch back to Faux Pilot and it’ll sort them.';
+}catch(e){m.textContent='Couldn’t send: '+(e.message||e)}})();
+</script></body></html>

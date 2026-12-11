@@ -337,9 +337,9 @@ const q=async p=>{const{data,error}=await p;if(error)throw error;return data};
 async function all(table,sel,orders){let out=[];for(let from=0;;from+=1000){let p=sb.from(table).select(sel||'*');for(const[c,asc]of orders||[])p=p.order(c,{ascending:asc});const d=await q(p.range(from,from+999));out=out.concat(d);if(d.length<1000)break}return out}
 const setAccts=accts=>{ACCTS=accts.map(a=>({id:a.id,n:a.name,s:String(a.name).replace(/\s*\.{2,}\s*\d+$/,'').trim()||a.name,m:a.mask||'',t:a.kind,o:a.shared?'joint':'mine',closed:a.closed,bal:a.balance_current==null?null:+a.balance_current,avail:a.balance_available==null?null:+a.balance_available,item:a.plaid_item_id,linked:!!a.plaid_account_id,inst:a.institution||'',manual:!!a.manual,sub:a.subtype||'',upd:a.balance_updated||null}));AC=Object.fromEntries(ACCTS.map(a=>[a.id,a]))};
 async function loadAll(){
-  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist,prof,alerts,amail,alabels]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
-    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source,flag,ext_ref',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[]),all('money_alerts','*',[['created_at',true]]).catch(()=>[]),all('money_amazon_mail','*',[['date',true]]).catch(()=>[]),all('money_amazon_labels').catch(()=>[])]);
-  CONNS=conns;HOLD=holds;HIST=hist;ALERTS=alerts;AMAIL=amail;ALABEL=Object.fromEntries(alabels.map(r=>[r.label.toLowerCase(),r.category_id]));PROF=prof[0]?{birthday:prof[0].birthday,prefs:prof[0].prefs||{}}:{birthday:null,prefs:{}};applyPrefs();
+  const[groups,cats,accts,rules,buds,views,txs,splits,conns,holds,hist,prof,alerts,amail,alabels,aord]=await Promise.all([all('money_groups','*',[['sort',true]]),all('money_categories','*',[['sort',true]]),all('money_accounts','*',[['created_at',true]]),all('money_rules','*',[['priority',true],['created_at',true]]),all('money_budgets'),all('money_saved_views','*',[['created_at',true]]),
+    all('money_transactions','id,account_id,date,amount,merchant,raw_description,status,kind,category_id,manual_category,tags,note,excluded,recurring,source,flag,ext_ref',[['date',false],['id',true]]),all('money_splits'),all('money_connections','*',[['created_at',true]]).catch(()=>[]),all('money_holdings').catch(()=>[]),all('money_balance_history','*',[['date',true]]).catch(()=>[]),all('money_profile').catch(()=>[]),all('money_alerts','*',[['created_at',true]]).catch(()=>[]),all('money_amazon_mail','*',[['date',true]]).catch(()=>[]),all('money_amazon_labels').catch(()=>[]),all('money_amazon_orders','order_id,order_date,total,items,charges,synced_at',[['order_date',false]]).catch(()=>[])]);
+  CONNS=conns;HOLD=holds;HIST=hist;ALERTS=alerts;AMAIL=amail;AORD=aord;ALABEL=Object.fromEntries(alabels.map(r=>[r.label.toLowerCase(),r.category_id]));PROF=prof[0]?{birthday:prof[0].birthday,prefs:prof[0].prefs||{}}:{birthday:null,prefs:{}};applyPrefs();
   PG=groups.map(g=>[g.id,g.name,g.color||'#8892a6',g.icon||'']);
   CATS={};cats.forEach(c=>{CATS[c.id]={n:c.name,c:c.color||'#8892a6',p:c.group_id||'none',g:c.kind==='spend'?undefined:c.kind,i:c.icon||''}});
   CATS.uncat={n:'Uncategorized',c:'#9aa3b5',p:'sys',i:'❓'};
@@ -409,7 +409,7 @@ function ruleText(r){const a=[];if(r.act.cat&&CATS[r.act.cat])a.push(CATS[r.act.
 const localPatch=(ids,patch)=>{const s=new Set(ids);for(const r of ROWS)if(s.has(r.id))Object.assign(r,patch)};
 async function dbUpdateTx(ids,patch){for(let i=0;i<ids.length;i+=150)await q(sb.from('money_transactions').update(patch).in('id',ids.slice(i,i+150)))}
 async function saveTx(id,patch){localPatch([id],patch);recalc();try{await dbUpdateTx([id],patch)}catch(e){fail(e);await reload()}}
-async function reload(){try{await loadAll();render();refreshSheet();syncAlerts();syncAmazonMail()}catch(e){fail(e)}}
+async function reload(){try{await loadAll();render();refreshSheet();syncAlerts();syncAmazon()}catch(e){fail(e)}}
 async function applyRule(r,incl){
   const m=T.filter(t=>(incl||!t.manual)&&!t.split&&ruleOK(r,t)),a=r.act;let n=0;
   if(a.cat){const ids=m.filter(t=>t.cat!==a.cat).map(t=>t.id);if(ids.length){await dbUpdateTx(ids,{category_id:a.cat,manual_category:false});localPatch(ids,{category_id:a.cat,manual_category:false});n=ids.length}}
@@ -757,6 +757,7 @@ function vImport(){return`<section class="card"><h2>Bring in history</h2><p>In C
 function vAmzImport(){const n=T.filter(t=>t.ext&&t.ext.includes('"amazon"')).length;
   return`<section class="card" style="margin-top:14px"><h2>Amazon orders</h2><p>Splits your Amazon charges by what you actually bought and puts the item names in the notes. In Amazon: Account → Request your data → Your Orders. When the download comes, choose the zip here (or the Order History csv inside it).</p>
 <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Choose Amazon file<input type="file" accept=".zip,.csv,application/zip,text/csv" data-c="amzfile" hidden></label><p class="ts wrap2" id="amzout" style="margin-top:10px"></p>
+<h4 style="margin:14px 0 4px">Sync Amazon</h4><p class="note">A Safari bookmark that reads your recent orders on amazon.com, so each charge gets the exact item names in its note. The Sync Amazon button lives at the top of the Review tab.</p><div class="btns"><button class="btn sec" data-a="amzbm">Set up Sync Amazon</button></div>
 <h4 style="margin:14px 0 4px">Keep it up to date</h4><p class="note">Set up the email script once and new Amazon charges get sorted from your order emails every 3 days.${AMAIL.length?` <b>${AMAIL.length}</b> Amazon emails received so far.`:''}</p><div class="btns"><button class="btn sec" data-a="amzscript">Set up email script</button></div>
 ${n?`<p class="note">${n} Amazon charges have been sorted from your orders. Importing a newer file only touches charges that haven’t been matched yet.</p><div class="btns"><button class="btn sec" data-a="amzundo">Undo Amazon import</button></div>`:''}</section>`}
 
@@ -957,6 +958,91 @@ ${last?`<p class="note">Last email received: <b>${esc(last.label||last.item||'or
 <div class="err" id="scripterr">${tok===false?'Couldn’t get your private key. Check your connection and try again.':''}</div>
 <div class="btns"><button class="btn" data-a="amzcopy"${tok?'':' disabled'}>${tok?'Copy script':'Getting your key…'}</button><button class="btn sec" data-a="close">Done</button></div>`}
 
+/* ---------- SYNC AMAZON (the Safari bookmark on amazon.com) ---------- */
+// The bookmark (amz.js) reads your recent orders on amazon.com, with the real item names and prices, into
+// money_amazon_orders. Here each Amazon charge is matched to the items it paid for: the item names go in the
+// note and the charge is sorted, or split, by item. Charges an order email matched earlier get upgraded too.
+let AORD=[],amzBusy=false;
+const APP_URL='https://hititautosport.github.io/pit-wall-money/';
+const amzBookmark=tok=>`javascript:(function(){window.FP_KEY='${tok}';var s=document.createElement('script');s.src='${APP_URL}amz.js?v='+Date.now();s.onerror=function(){alert('Faux Pilot couldn\\'t load its Amazon reader on this page. Tell Claude: the script was blocked.')};document.body.appendChild(s)})();`;
+const agoTxt=iso=>{const m=Math.round((Date.now()-Date.parse(iso))/6e4);return m<2?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' hr ago':Math.round(m/1440)+' day'+(m<2880?'':'s')+' ago'};
+// synced orders -> per-item amounts (tax spread by price) like the rows in Amazon's data file
+function amzSyncOrders(){const out=[];
+  for(const o of AORD){const its=(o.items||[]).filter(i=>i&&i.name);if(!its.length||!o.order_date)continue;
+    const priced=its.every(i=>i.price!=null),base=its.map(i=>(+i.price||0)*(i.qty||1)),sub=base.reduce((a,b)=>a+b,0),total=o.total!=null?+o.total:sub;
+    const amts=priced&&sub>0?base.map(b=>Math.round(b*total/sub*100)/100):its.map(()=>Math.round(total/its.length*100)/100);
+    amts[0]=Math.round((amts[0]+total-amts.reduce((a,b)=>a+b,0))*100)/100;
+    out.push({oid:o.order_id,od:dayN(o.order_date),np:!priced&&its.length>1,charges:(o.charges||[]).filter(c=>!c.refund).map(c=>+c.amount),
+      refunds:(o.charges||[]).filter(c=>c.refund).map(c=>({amt:+c.amount,d:c.date?dayN(c.date):null})),
+      its:its.map((i,k)=>({oid:o.order_id,amt:amts[k],name:(i.qty>1?i.qty+'× ':'')+i.name,cat:amzCat(i.name,''),key:o.order_id+'|'+k+'|'+i.name.slice(0,24)}))})}
+  return out}
+// the items whose amounts add up to a charge (a shipment can be part of an order)
+function amzSubset(its,a,tol){const n=its.length;if(!n)return null;if(Math.abs(its.reduce((s,y)=>s+y.amt,0)-a)<=tol)return its;if(n>12)return null;
+  const rec=(st,k,acc,s)=>{if(k===0)return Math.abs(s-a)<=tol?acc:null;for(let j=st;j<n;j++){const r=rec(j+1,k-1,[...acc,its[j]],s+its[j].amt);if(r)return r}return null};
+  for(let k=1;k<n;k++){const r=rec(0,k,[],0);if(r)return r}return null}
+function amzSyncPlan(){const used=new Set();
+  for(const t of T)if(t.ext&&t.ext.includes('"amazon"'))try{for(const k of JSON.parse(t.ext).items||[])used.add(k)}catch(e){}
+  const orders=amzSyncOrders(),jobs=[],usedR=new Set();
+  const charges=T.filter(t=>isAmzTx(t)&&t.kind!=='transfer'&&(!t.ext||t.ext.includes('"amazon-mail"'))).sort((a,b)=>a.date.localeCompare(b.date));
+  for(const t of charges){let mail=null;if(t.ext)try{mail=JSON.parse(t.ext)}catch(e){continue}
+    const d=dayN(t.date);
+    if(t.amt<0){const a=Math.round(-t.amt*100)/100;
+      let cands=orders.filter(o=>d-o.od>=-2&&d-o.od<=30).map(o=>({o,its:o.its.filter(x=>!used.has(x.key))})).filter(c=>c.its.length).sort((x,y)=>Math.abs(d-x.o.od)-Math.abs(d-y.o.od));
+      if(mail?.order)cands=cands.filter(c=>c.o.oid===mail.order);
+      let hit=null,c0=null,partial=false;
+      for(const c of cands){const ex=amzSubset(c.its,a,.011);if(ex){hit=ex;c0=c;break}
+        if(c.o.charges.some(x=>Math.abs(x-a)<.011)||mail?.order===c.o.oid){c0=c;hit=amzSubset(c.its,a,Math.max(.03,a*.01));if(!hit){hit=c.its;partial=c.its.length>1}break}}
+      if(!hit)for(const c of cands){const r=amzSubset(c.its,a,Math.max(.02,a*.005));if(r){hit=r;c0=c;break}}
+      if(!hit)continue;
+      if(!partial)hit.forEach(x=>used.add(x.key));
+      jobs.push({t,mail,partial,np:c0.o.np&&hit.length>1,p:{t,items:hit,refund:false}})}
+    else if(!mail){let o=null;
+      for(const x of orders){const f=x.refunds.findIndex((r,k)=>!usedR.has(x.oid+k)&&Math.abs(r.amt-t.amt)<.011&&(r.d==null||Math.abs(d-r.d)<=10));if(f>=0){usedR.add(x.oid+f);o=x;break}}
+      if(!o)continue;const best=o.its.reduce((b,x)=>Math.abs(x.amt-t.amt)<Math.abs(b.amt-t.amt)?x:b,o.its[0]);
+      jobs.push({t,mail:null,p:{t,items:[{...best,amt:t.amt}],refund:true}})}}
+  return jobs}
+async function syncAmazonOrders(report){if(amzBusy||!USER)return 0;if(!AORD.length){if(report)toast('No Amazon orders synced yet');return 0}amzBusy=true;let n=0;
+  try{const jobs=amzSyncPlan();
+    for(const j of jobs){const t=j.t;let tt=t;
+      if(j.mail){const lc=labelCat(j.mail.label),pv=j.mail.prev||{},mine=t.cat!=='amazon'&&t.cat!=='uncat'&&t.cat!==lc;
+        // an email only knew Amazon's label: redo the category from the items unless you changed it yourself
+        tt={...t,cat:mine?t.cat:(pv.cat||'amazon'),note:pv.note||'',flag:null}}
+      const r=amzPatch({...j.p,t:tt});
+      let ext={};try{ext=JSON.parse(r.patch.ext_ref)}catch(e){}ext.via='sync';
+      if(j.mail){ext.mail=j.mail.mail||[];ext.label=j.mail.label||null;ext.prev=j.mail.prev||ext.prev;
+        if(!r.keep&&r.unk===j.p.items.length&&labelCat(j.mail.label)){r.patch.category_id=labelCat(j.mail.label);delete r.patch.flag}}
+      r.patch.ext_ref=JSON.stringify(ext);
+      if(j.partial){r.patch.note=r.patch.note.replace('Amazon: ','Amazon (part of this order): ');r.splits=null}
+      if(j.np&&r.splits){r.splits=null;r.patch.flag='Amazon didn’t show what each item cost. Split this one if you want'}
+      if(!r.keep&&!r.patch.flag)r.patch.flag=null;
+      await q(sb.from('money_transactions').update(r.patch).eq('id',t.id));
+      if(r.splits){await q(sb.from('money_splits').delete().eq('transaction_id',t.id));await q(sb.from('money_splits').insert(r.splits.map(x=>({owner:USER.id,transaction_id:t.id,...x}))))}
+      n++}
+    if(n){await loadAll();render();refreshSheet()}
+    if(report)toast(n?`Amazon: ${n} charge${n>1?'s':''} got their items`:'Amazon: nothing new to match yet')}
+  catch(e){console.warn('amazon sync',e);if(report)fail(e)}finally{amzBusy=false}return n}
+async function syncAmazon(report){await syncAmazonMail();return syncAmazonOrders(report)}
+// After you tap Sync Amazon and come back from Safari: fetch what the bookmark sent and match it.
+async function amzPull(since){for(let i=0;i<8;i++){try{const rows=await all('money_amazon_orders','order_id,order_date,total,items,charges,synced_at',[['order_date',false]]);AORD=rows;
+      if(rows.some(o=>Date.parse(o.synced_at)>=since-1000)){render();return syncAmazonOrders(true)}}catch(e){console.warn(e)}
+    await new Promise(r=>setTimeout(r,4000))}
+  render();toast('Nothing new from Amazon yet. Tap the bookmark on Amazon, then come back')}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!USER)return;const w=+store.get('amzwait',0)||0;
+  if(w&&Date.now()-w<45*6e4){store.set('amzwait',0);amzPull(w)}});
+function vAmzSync(){const last=AORD.reduce((m,o)=>o.synced_at>m?o.synced_at:m,''),set=!!store.get('amzbm',false);
+  return`<section class="card amzsync"><div class="ch"><h2>Amazon items</h2>${last?`<span class="ts">Synced ${agoTxt(last)}</span>`:''}</div>
+<p class="note">${set?'Tap <b>Sync Amazon</b>, then tap your <b>Sync to Faux Pilot</b> bookmark on Amazon. Come back here and the item names land in your Amazon charges.':'One-time setup: a Safari bookmark that reads your recent Amazon orders. After that, syncing is two taps.'}</p>
+<div class="btns">${set?'<button class="btn" data-a="amzgo">Sync Amazon</button><button class="btn sec" data-a="amzbm">Bookmark setup</button>':'<button class="btn" data-a="amzbm">Set up Sync Amazon</button>'}</div></section>`}
+function shAmzBm(){const tok=TMP.amzTok;
+  return`<div class="grab"></div><h3>Sync Amazon setup</h3><p class="note">A Safari bookmark that reads your last 3 months of Amazon orders (item names, prices, totals) and sends them to Faux Pilot. Nothing else on the page is sent.</p>
+<ol class="steps"><li>Tap <b>Copy bookmark</b> below.</li>
+<li>Open <b>Safari</b> (not this app) to any page, like amazon.com. Tap <b>Share</b> → <b>Add to Favorites</b> → <b>Save</b>.</li>
+<li>Tap the <b>book</b> icon → <b>Favorites</b> → <b>Edit</b>, then tap the one you just added. Name it <b>Sync to Faux Pilot</b>, clear the address, paste, and tap <b>Done</b>.</li>
+<li>To sync: tap <b>Sync Amazon</b> here (Amazon opens in Safari), tap Safari’s address bar, then tap <b>Sync to Faux Pilot</b> under Favorites. When the blue box says <b>Sent</b>, switch back here.</li></ol>
+<p class="note">The bookmark holds your private Faux Pilot key, the same one the email script uses. It can only send Amazon orders in, nothing out.</p>
+<div class="err" id="bmerr">${tok===false?'Couldn’t get your private key. Check your connection and try again.':''}</div>
+<div class="btns"><button class="btn" data-a="amzbmcopy"${tok?'':' disabled'}>${tok?'Copy bookmark':'Getting your key…'}</button><button class="btn sec" data-a="amzbmdone">I added it</button></div>`}
+
 /* ---------- CARD CHECK + ALERTS ---------- */
 // Charges are matched to payments one month later, since a bill is paid after the statement closes.
 const mBack=n=>{const d=new Date(TODAY.getFullYear(),TODAY.getMonth()-n,1);return mk(ds(d))};
@@ -1015,13 +1101,13 @@ ${PUSH.on?'<div class="btns"><button class="btn sec" data-a="pushtest">Send a te
 // Two piles: rows that need a category (red), and rows the app sorted on its own that you haven't checked yet.
 const autoSorted=t=>t.source==='plaid'&&!t.manual&&!needsLook(t);
 function vReview(){const need=T.filter(needsLook).sort((a,b)=>b.date.localeCompare(a.date)),auto=T.filter(autoSorted).sort((a,b)=>b.date.localeCompare(a.date)),lim=S.revAll?1e9:60;
-  if(!need.length&&!auto.length)return`<section class="card hero"><div style="text-align:center"><div class="lbl">Review</div><div class="mid" style="margin:6px 0">All caught up</div><p class="sub">Nothing needs a category and every auto-sorted transaction has been checked.</p>
+  if(!need.length&&!auto.length)return vAmzSync()+`<section class="card hero"><div style="text-align:center"><div class="lbl">Review</div><div class="mid" style="margin:6px 0">All caught up</div><p class="sub">Nothing needs a category and every auto-sorted transaction has been checked.</p>
 <div class="btns" style="justify-content:center"><button class="btn" data-a="reviewoff">Turn off review mode</button></div></div></section>`;
   const sec=(title,sub,list,check)=>!list.length?'':`<section class="card"><div class="ch"><h2>${title}</h2><span class="ts">${list.length}</span></div><p class="note">${sub}</p>
 ${check&&list.length>1?`<div class="btns" style="margin:4px 0 8px"><button class="btn sec" data-a="revall">Mark all ${list.length} as right</button></div>`:''}
 <div class="revlist">${list.slice(0,lim).map(t=>check?`<div class="revrow">${txRow(t)}<button class="okb" data-a="revok" data-v="${t.id}" aria-label="Category looks right">✓</button></div>`:txRow(t)).join('')}</div>
 ${list.length>lim?`<button class="link" data-a="revmore">Show all ${list.length}</button>`:''}</section>`;
-  return`<section class="card hero"><div style="text-align:center"><div class="lbl">Review</div><div class="big">${need.length+auto.length}</div><div class="sub">to look over · tap an icon to change the category</div></div></section>
+  return vAmzSync()+`<section class="card hero"><div style="text-align:center"><div class="lbl">Review</div><div class="big">${need.length+auto.length}</div><div class="sub">to look over · tap an icon to change the category</div></div></section>
 ${sec('Needs a category','These couldn’t be sorted or have a question. Pick a category and they drop off this list.',need,false)}
 ${sec('Sorted automatically','Picked by your rules, habits or the bank. Tap ✓ if it’s right, or tap the icon to change it.',auto,true)}`}
 
@@ -1247,7 +1333,7 @@ function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
 <div class="ts pickfor">${esc(t.merchant)} · ${money(Math.abs(t.amt))}</div></div>
 <div class="picklist">${ks.map(k=>`<button class="pickrow${k===t.cat?' on':''}" data-a="pickset" data-v="${esc(k)}" data-s="${esc((CATS[k].n+' '+(PGN[CATS[k].p]?.[1]||'')).toLowerCase())}">${mbadge(k,CATS[k].c)}<span class="tm">${esc(CATS[k].n)}</span>${k===t.cat?'<span class="pchk" aria-label="Current">✓</span>':''}</button>`).join('')}<p class="note" id="picknone" hidden>No category matches that.</p></div>`}
 function pickFilter(v){const q=String(v||'').trim().toLowerCase();let any=0;document.querySelectorAll('.pickrow').forEach(r=>{const ok=!q||r.dataset.s.includes(q);r.hidden=!ok;if(ok)any++});const nn=$('#picknone');if(nn)nn.hidden=!!any}
-const SHEETS={contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
+const SHEETS={amzbm:shAmzBm,contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
 function openSheet(type,id){SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0}
 function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
 function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
@@ -1280,7 +1366,7 @@ const afterF=()=>{S.view=null;S.showN=120;render();refreshSheet()};
 const goTx=f=>{S.f={...F0(),...f};S.q='';S.view=null;S.showN=120;closeSheet();render();go('tx');$('#pg-tx').scrollTop=0};
 function showLogin(msg){USER=null;closeSheet();$('#pager').hidden=true;$('#pills').hidden=true;$('#main').hidden=false;$('#main').innerHTML=`<section class="card" style="max-width:460px;margin:0 auto"><h2>Sign in</h2><p class="note">Use your Supabase login for this project. Your money data is locked to your account.</p>
 <form id="lf"><label class="field"><span>Email</span><input id="le" type="email" autocomplete="username" required></label><label class="field"><span>Password</span><input id="lp" type="password" autocomplete="current-password" required></label><div class="err" id="lerr">${esc(msg||'')}</div><div class="btns"><button class="btn" type="submit">Sign in</button></div></form></section>`}
-async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render();syncAlerts();pushInit();syncAmazonMail()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
+async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render();syncAlerts();pushInit();syncAmazon()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
 async function moveRule(id,d){const i=RULES.findIndex(r=>r.id===id),j=i+d;if(i<0||j<0||j>=RULES.length)return;[RULES[i],RULES[j]]=[RULES[j],RULES[i]];RULES.forEach((r,k)=>r.priority=(k+1)*10);render();
   try{await Promise.all([RULES[i],RULES[j]].map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))));if(RULES.some((r,k)=>k!==i&&k!==j))await Promise.all(RULES.filter((r,k)=>k!==i&&k!==j).map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))))}catch(e){fail(e)}}
 const ACT={
@@ -1310,6 +1396,12 @@ const ACT={
   setcolor:v=>{const i=v.lastIndexOf('|');setColor(v.slice(0,i),v.slice(i+1))},
   ir:v=>{S.ir=v;store.set('ir',v);render()},
   setsec:v=>{S.set=S.set===v?null:v;render()},amzapply:(v,b)=>amzApply(b),
+  amzbm:async()=>{TMP={amzTok:null};openSheet('amzbm');try{const{data,error}=await sb.functions.invoke('amazon-mail',{body:{action:'token'}});if(error||!data?.token)throw error||new Error('no key');TMP.amzTok=data.token}catch(e){TMP.amzTok=false}refreshSheet()},
+  amzbmcopy:async(v,b)=>{const txt=amzBookmark(TMP.amzTok);try{await navigator.clipboard.writeText(txt);b.textContent='Copied ✓'}catch(e){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();b.textContent='Copied ✓'}},
+  amzbmdone:()=>{store.set('amzbm',true);closeSheet();render();toast('Sync Amazon is ready')},
+  amzgo:()=>{const u='https://www.amazon.com/your-orders/orders';store.set('amzwait',Date.now());
+    // the home screen app opens links in its own viewer, which can't use your bookmarks, so ask for real Safari
+    if(standalone()){location.href='x-safari-'+u;setTimeout(()=>{if(document.visibilityState==='visible')window.open(u,'_blank')},1500)}else window.open(u,'_blank')},
   amzscript:async()=>{TMP={amzTok:null};openSheet('amzscript');try{const{data,error}=await sb.functions.invoke('amazon-mail',{body:{action:'token'}});if(error||!data?.token)throw error||new Error('no key');TMP.amzTok=data.token}catch(e){TMP.amzTok=false}refreshSheet()},
   amzcopy:async(v,b)=>{const txt=amzScript(TMP.amzTok);try{await navigator.clipboard.writeText(txt);b.textContent='Copied ✓'}catch(e){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();b.textContent='Copied ✓'}},amzundo:(v,b)=>amzUndo(b),
   revok:v=>{saveTx(v,{manual_category:true})},revmore:()=>{S.revAll=true;render()},
