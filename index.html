@@ -560,7 +560,7 @@ function vDash(){
   let c=0;const cc=daily.map((v,i)=>i<day?(c+=v):null),spent=cc[day-1]||0,pace=pc[day-1]||0,under=pace-spent,left=tb-spent;
   // Per day: what's left after the bills still due this month, spread over the days left (today included).
   const billsLeft=recData().filter(r=>r.active&&r.left>0&&CATS[r.cat]&&isSpend(r.cat)).reduce((a,r)=>a+r.left,0),perDay=Math.max(0,left-billsLeft)/(dim-day+1);
-  D.pace={cc,dim,day,tb,under,pc};
+  D.pace={cc,dim,day,tb,under,pc};saveWidgetPace(k,dim,tb,pc);
   const sug=untracked().slice(0,2),recs=recData().filter(r=>r.active&&r.left>0).sort((a,b)=>a.nextDay-b.nextDay).slice(0,6);
   const bitems=items.map(i=>({...i,b:budOf(i),s:spentOf(i,k)})).filter(i=>i.b).sort((a,b)=>b.s/b.b-a.s/a.b);
   return`${alertCards()}<section class="card hero"><div style="text-align:center">${tb?`<div class="mid">${money(Math.abs(left),false)} ${left>=0?'left':'over'}</div><div class="perday">${money(perDay,false)} a day</div>`:`<div class="mid">${money(spent,false)} spent</div><div class="sub">in ${MNL[TODAY.getMonth()]} · set budgets on the Categories page</div>`}</div>
@@ -975,6 +975,26 @@ ${last?`<p class="note">Last email received: <b>${esc(last.label||last.item||'or
 <div class="err" id="scripterr">${tok===false?'Couldn’t get your private key. Check your connection and try again.':''}</div>
 <div class="btns"><button class="btn" data-a="amzcopy"${tok?'':' disabled'}>${tok?'Copy script':'Getting your key…'}</button><button class="btn sec" data-a="close">Done</button></div>`}
 
+/* ---------- HOME SCREEN WIDGET (Scriptable) ---------- */
+// The widget gets fresh spending from the server, but your budget pace (budgets + bill due days) is worked out
+// here, so the app saves it whenever the Dashboard is figured. Saved only when it changes.
+let widSaved=store.get('widpace','');
+function saveWidgetPace(month,dim,tb,pc){if(!USER)return;const v=JSON.stringify([month,dim,Math.round(tb*100)/100,pc.map(x=>Math.round(x*100)/100)]);if(v===widSaved)return;widSaved=v;
+  q(sb.from('money_widget').upsert({owner:USER.id,month,dim,tb:Math.round(tb*100)/100,pc:pc.map(x=>Math.round(x*100)/100),updated_at:new Date().toISOString()},{onConflict:'owner'})).then(()=>store.set('widpace',v)).catch(e=>{widSaved='';console.warn('widget pace',e)})}
+function vWidget(){return`<section class="card"><p>A home screen widget with your Dashboard chart: what’s left this month, under or over, and your spending line against your budget pace.</p>
+<p class="note">It uses the free <b>Scriptable</b> app and checks for new numbers about every 15 minutes, so new transactions show up soon after they reach Faux Pilot. iPhone decides the exact timing. Opening Faux Pilot saves any budget changes, and the widget picks them up on its next check.</p>
+<div class="btns"><button class="btn" data-a="widset">Set up widget</button></div></section>`}
+function shWidget(){const ok=TMP.widScript;
+  return`<div class="grab"></div><h3>Home screen widget</h3>
+<ol class="steps"><li>Get <b>Scriptable</b> from the App Store (free).</li>
+<li>Tap <b>Copy widget script</b> below.</li>
+<li>Open Scriptable, tap <b>+</b>, paste, and tap the title at the top to name it <b>Faux Pilot</b>. Tap <b>Done</b>.</li>
+<li>Press and hold an empty spot on your home screen → <b>Edit</b> → <b>Add Widget</b> → <b>Scriptable</b>. Pick the medium (wide) or small size and tap <b>Add Widget</b>.</li>
+<li>Tap the new widget (while it’s still jiggling, or press and hold → <b>Edit Widget</b>) and set <b>Script</b> to <b>Faux Pilot</b>.</li></ol>
+<p class="note">The script holds a private key that only lets it read this month’s spending summary.</p>
+<div class="err">${ok===false?'Couldn’t get the widget script. Check your connection and try again.':''}</div>
+<div class="btns"><button class="btn" data-a="widcopy"${ok?'':' disabled'}>${ok?'Copy widget script':'Getting your key…'}</button><button class="btn sec" data-a="close">Done</button></div>`}
+
 /* ---------- SYNC AMAZON (the Safari bookmark on amazon.com) ---------- */
 // The bookmark (amz.js) reads your recent orders on amazon.com, with the real item names and prices, into
 // money_amazon_orders. Here each Amazon charge is matched to the items it paid for: the item names go in the
@@ -1145,12 +1165,13 @@ function vSettings(){const open=S.set,age=ageNow(),ra=pref('retire_age',null);
     ['rules','Sorting rules',`${RULES.length} rule${RULES.length===1?'':'s'}`,'g:req','#1fa39a'],
     ['notif','Notifications',openAlerts().length?`${openAlerts().length} need${openAlerts().length===1?'s':''} a look`:'Card due dates, big purchases, low balance and more','fees','#e5483b'],
     ['app','App',`Opens to ${STARTS[pref('start','last')].replace('Last page I used','last page')}${pref('blur',false)?' · amounts blurred':''}`,'subs','#7d8aa6'],
+    ['wid','Home screen widget','Your Dashboard chart on your home screen','investment','#2a72dc'],
     ['imp','Imports','Copilot history and Amazon orders','g:in','#c99a1e']];
   const body={you:()=>`<section class="card"><label class="field"><span>Birthday</span><input type="date" data-c="bday" value="${esc(PROF.birthday||'')}" max="${ds(TODAY)}"></label>
 <label class="field"><span>Plan to retire at</span><select data-c="pref" data-k="retire_age">${ageOpts(ra)}</select></label><p class="note">Only used for the Retirement page. ${age?'You’re '+Math.floor(age)+'.':''}</p>
 <label class="field"><span>Sign-in email</span><input id="newemail" type="email" autocomplete="email" value="${esc(USER?.email||'')}"></label>
 <div class="btns"><button class="btn sec" data-a="chgemail">Change email</button></div><p class="note">Your money stays with your account, not the email, so nothing is lost. Supabase emails a confirm link to both the old and new address; the change happens once both are clicked.</p></section>`,
-    acct:vAcct,rules:vRules,imp:vImport,notif:vNotif,
+    acct:vAcct,rules:vRules,imp:vImport,notif:vNotif,wid:vWidget,
     app:()=>`<section class="card"><label class="field"><span>When the app opens, show</span><select data-c="pref" data-k="start">${opts(STARTS,pref('start','last'))}</select></label>
 <label class="tog"><input type="checkbox" data-c="prefb" data-k="review"${pref('review',false)?' checked':''}><span><b>Review mode</b><span class="ts" style="display:block">Adds a Review tab with everything that needs a category or was sorted automatically. Handy while you're setting up; turn it off when you're done.</span></span></label>
 <label class="tog"><input type="checkbox" data-c="prefb" data-k="blur"${pref('blur',false)?' checked':''}><span><b>Blur dollar amounts</b><span class="ts" style="display:block">For using the app around other people. Tap the Faux Pilot name at the top to peek.</span></span></label>
@@ -1350,7 +1371,7 @@ function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
 <div class="ts pickfor">${esc(t.merchant)} · ${money(Math.abs(t.amt))}</div></div>
 <div class="picklist">${ks.map(k=>`<button class="pickrow${k===t.cat?' on':''}" data-a="pickset" data-v="${esc(k)}" data-s="${esc((CATS[k].n+' '+(PGN[CATS[k].p]?.[1]||'')).toLowerCase())}">${mbadge(k,CATS[k].c)}<span class="tm">${esc(CATS[k].n)}</span>${k===t.cat?'<span class="pchk" aria-label="Current">✓</span>':''}</button>`).join('')}<p class="note" id="picknone" hidden>No category matches that.</p></div>`}
 function pickFilter(v){const q=String(v||'').trim().toLowerCase();let any=0;document.querySelectorAll('.pickrow').forEach(r=>{const ok=!q||r.dataset.s.includes(q);r.hidden=!ok;if(ok)any++});const nn=$('#picknone');if(nn)nn.hidden=!!any}
-const SHEETS={amzbm:shAmzBm,contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
+const SHEETS={widget:shWidget,amzbm:shAmzBm,contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
 function openSheet(type,id){SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0}
 function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
 function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
@@ -1413,6 +1434,9 @@ const ACT={
   setcolor:v=>{const i=v.lastIndexOf('|');setColor(v.slice(0,i),v.slice(i+1))},
   ir:v=>{S.ir=v;store.set('ir',v);render()},
   setsec:v=>{S.set=S.set===v?null:v;render()},amzapply:(v,b)=>amzApply(b),
+  widset:async()=>{TMP={widScript:null};openSheet('widget');try{const[{data,error},src]=await Promise.all([sb.functions.invoke('widget',{body:{action:'token'}}),fetch(APP_URL+'widget-scriptable.js?v='+Date.now()).then(r=>{if(!r.ok)throw new Error('script');return r.text()})]);
+    if(error||!data?.token)throw error||new Error('no key');TMP.widScript=src.replace("'PASTE_KEY'","'"+data.token+"'")}catch(e){TMP.widScript=false}refreshSheet()},
+  widcopy:async(v,b)=>{const txt=TMP.widScript;if(!txt)return;try{await navigator.clipboard.writeText(txt);b.textContent='Copied ✓'}catch(e){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();b.textContent='Copied ✓'}},
   amzbm:async()=>{TMP={amzTok:null};openSheet('amzbm');try{const{data,error}=await sb.functions.invoke('amazon-mail',{body:{action:'token'}});if(error||!data?.token)throw error||new Error('no key');TMP.amzTok=data.token}catch(e){TMP.amzTok=false}refreshSheet()},
   amzbmcopy:async(v,b)=>{const txt=amzBookmark(TMP.amzTok);try{await navigator.clipboard.writeText(txt);b.textContent='Copied ✓'}catch(e){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();b.textContent='Copied ✓'}},
   amzbmdone:()=>{store.set('amzbm',true);closeSheet();render();toast('Sync Amazon is ready')},
