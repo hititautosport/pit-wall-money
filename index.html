@@ -276,6 +276,11 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .brand .wm{flex:none;white-space:nowrap}
 @media (max-width:520px){.brand{gap:8px}.brand .logo{width:76px;height:28px}.brand .wm{font-size:25px;letter-spacing:1px}.tin{padding-right:96px}}
 .revrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.revrow .tx{border-bottom:0}
+.rvsplit{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px;text-align:center}.rvsplit>div{padding:10px 6px;border-radius:14px;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}.rvsplit b{display:block;font-size:22px;white-space:nowrap}.rvhero .ts,.rvhero .sub{color:rgba(255,255,255,.82)}.rvhero .note{text-align:center;color:rgba(255,255,255,.9);margin-bottom:0}
+.rvtag{display:inline-block;vertical-align:middle;font-weight:700;font-size:15px;line-height:1;font-family:inherit;padding:5px 9px;border-radius:99px;color:#fff;letter-spacing:.02em}.rvtag.over{background:linear-gradient(180deg,#f0604f,#c8321f)}.rvtag.under{background:linear-gradient(180deg,#38c487,#1b8a57)}.rvsplit .rvtag{font-size:11px;padding:4px 7px}
+.rvwhy{display:inline-block;margin:-4px 0 10px 52px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:color-mix(in srgb,#2f79dc 16%,transparent);color:light-dark(#1d5cb0,#9cc4ff)}
+.rvwhy.k-rare{background:color-mix(in srgb,#9b59d0 18%,transparent);color:light-dark(#6c3399,#d2b0f0)}.rvwhy.k-big{background:color-mix(in srgb,#e5483b 16%,transparent);color:light-dark(#b02a1f,#ffaaa2)}.rvwhy.k-budget{background:color-mix(in srgb,#e08a1e 18%,transparent);color:light-dark(#9a5a08,#ffcf8f)}
+.rvnorm{opacity:.62}.okb.undo{border-color:var(--line);background:transparent;color:inherit;font-size:18px}
 .okb{width:42px;height:42px;border-radius:50%;border:1px solid color-mix(in srgb,#2bb673 60%,transparent);background:color-mix(in srgb,#2bb673 16%,transparent);color:light-dark(#137a49,#8fe0b8);font:800 20px inherit;cursor:pointer}
 .okb:active{transform:scale(.92)}
 #pg-review .card+.card{margin-top:14px}
@@ -549,15 +554,17 @@ const untracked=()=>REC.filter(r=>!MER2LBL[r.m]&&!DISMISSED.includes(r.m));
 let DISMISSED=store.get('dismissed',[]);
 
 /* ---------- DASHBOARD ---------- */
-function vDash(){
-  if(!ROWS.length)return`<section class="card hero"><div class="lbl">Welcome</div><div class="mid" style="margin:6px 0">Bring in your history</div><p class="sub">Export your transactions from Copilot (Settings → Account → Export your transactions), then import the file on the Accounts page.</p><div class="btns"><button class="btn sec" data-a="go" data-v="acct">Go to Accounts</button></div></section>`;
-  const k=MONTHS.at(-1),day=TODAY.getDate(),dim=new Date(TODAY.getFullYear(),TODAY.getMonth()+1,0).getDate();
+// Pace: each recurring bill is expected on its due day; the rest of the budget spreads evenly over the month.
+function paceNow(){const k=MONTHS.at(-1),day=TODAY.getDate(),dim=new Date(TODAY.getFullYear(),TODAY.getMonth()+1,0).getDate();
   const items=topItems().filter(i=>!i.income),tb=items.reduce((a,i)=>a+(budOf(i)||0),0);
   const daily=new Array(dim).fill(0);for(const t of T){if(mk(t.date)!==k||t.exclude)continue;for(const l of t.lines)if(isSpend(l.cat))daily[+t.date.slice(8)-1]-=l.amt}
-  // Pace: each recurring bill is expected on its due day; the rest of the budget spreads evenly over the month.
   const rday=new Array(dim).fill(0);for(const r of recData())if(r.active&&r.dueNow&&CATS[r.cat]&&isSpend(r.cat))for(const d of r.due)rday[Math.min(d,dim)-1]+=r.amt;
   let rt=0;const rcum=rday.map(v=>rt+=v),flex=Math.max(0,tb-Math.min(rt,tb)),pc=rcum.map((v,i)=>Math.min(tb,v+flex*(i+1)/dim));
-  let c=0;const cc=daily.map((v,i)=>i<day?(c+=v):null),spent=cc[day-1]||0,pace=pc[day-1]||0,under=pace-spent,left=tb-spent;
+  let c=0;const cc=daily.map((v,i)=>i<day?(c+=v):null),spent=cc[day-1]||0,pace=pc[day-1]||0;
+  return{k,day,dim,items,tb,cc,pc,spent,pace,under:pace-spent,left:tb-spent}}
+function vDash(){
+  if(!ROWS.length)return`<section class="card hero"><div class="lbl">Welcome</div><div class="mid" style="margin:6px 0">Bring in your history</div><p class="sub">Export your transactions from Copilot (Settings → Account → Export your transactions), then import the file on the Accounts page.</p><div class="btns"><button class="btn sec" data-a="go" data-v="acct">Go to Accounts</button></div></section>`;
+  const{k,day,dim,items,tb,cc,pc,spent,under,left}=paceNow();
   // Per day: what's left after the bills still due this month, spread over the days left (today included).
   const billsLeft=recData().filter(r=>r.active&&r.left>0&&CATS[r.cat]&&isSpend(r.cat)).reduce((a,r)=>a+r.left,0),perDay=Math.max(0,left-billsLeft)/(dim-day+1);
   D.pace={cc,dim,day,tb,under,pc};saveWidgetPace(k,dim,tb,pc);
@@ -1134,17 +1141,81 @@ function pushBlock(){const sa=standalone(),sup='serviceWorker' in navigator&&'Pu
 <label class="tog"><input type="checkbox" data-c="npush"${PUSH.on?' checked':''}><span><b>Pop-up notifications too</b><span class="ts" style="display:block">Optional. Without these the badge updates each time you open the app. With them, iPhone also updates the badge and shows a banner when something new comes up, even while the app is closed.</span></span></label>
 ${PUSH.on?'<div class="btns"><button class="btn sec" data-a="pushtest">Send a test</button></div>':''}</div>`}
 
+/* ---------- MONTH REVIEW: what put you over ---------- */
+// Looks at each charge this month against your own history and picks out the ones that aren't everyday spending:
+// yearly or every-few-months bills, a charge far bigger than usual at that store, a first-time store, or one charge
+// that eats half a category's budget. Regular monthly bills at their normal amount are never flagged.
+const RVMIN=25;
+// Older bank rows carry raw text ("Purchase Authorized On 11-27 Aldi Inc Thomasville Nc"), newer ones a clean name ("Aldi"),
+// so stores are matched on a cleaned-up first word.
+const MSKIP=new Set(['the','sq','tst','sp','pos','dd','in','at','www','inc','purchase','authorized','on','paypal','pypl','inst','xfer','recurring','payment','debit','card','checkcard','ach']);
+const MALIAS=[[/amazon|amzn/,'amazon'],[/wal-?mart|wm supercenter|wal mart/,'walmart'],[/pay ?in ?4|payin4/,'payin4'],[/chick-?fil/,'chickfila'],[/speedway ?motors/,'speedwaymotors']];
+function mkey(m){const s=String(m||'').toLowerCase().replace(/purchase authorized on \d\d-\d\d/g,' ').replace(/\b(paypal|pypl) (inst xfer|purchase) \d+/g,' ');
+  for(const[re,k]of MALIAS)if(re.test(s))return k;
+  const w=s.replace(/[^a-z0-9 ]+/g,'').split(/\s+/).filter(x=>x&&!MSKIP.has(x)&&!/^\d+$/.test(x));return w[0]||s.trim()}
+const revNormal=()=>PROF.prefs.revnorm||[];
+function monthReview(k){const cur=MONTHS.at(-1),live=k===cur,[y,m]=k.split('-').map(Number),start=k+'-01',dim=new Date(y,m,0).getDate();
+  const yAgo=ds(new Date(y-1,m-1,1)),sixAgo=ds(new Date(y,m-7,1)),norm=new Set(revNormal());
+  const recBy={};for(const r of recData())recBy[r.label]=r;
+  const hist={},catH={};
+  for(const t of T){if(t.exclude||t.date>=start||t.date<yAgo)continue;for(const l of t.lines){if(!isSpend(l.cat)||l.amt>=0)continue;
+    const mkk=mkey(t.merchant);(hist[mkk]||(hist[mkk]=[])).push({v:-l.amt,d:t.date});if(t.date>=sixAgo)(catH[l.cat]||(catH[l.cat]=[])).push(-l.amt)}}
+  const odd=[],seen=new Set();
+  for(const t of T){if(t.exclude||mk(t.date)!==k)continue;
+    for(const l of t.lines){if(!isSpend(l.cat)||l.amt>=0)continue;const v=-l.amt;if(v<RVMIN)continue;
+      const H=hist[mkey(t.merchant)]||[],lbl=isRec(t)?t.recurring:(t.recurring==='-'?null:MER2LBL[t.merchant]),r=lbl&&recBy[lbl],b=BUD[l.cat]?.a||0;let why=null,kind=null;
+      if(r){if(FMON[r.f]>1){kind='rare';why=r.fl+' bill'+(r.ts[1]?' · last '+shortD(r.ts.find(x=>x.id!==t.id)?.date||r.last):'')}
+        else if(r.amt>0&&v>r.amt*1.5&&v-r.amt>=20){kind='big';why=`Usually ${money(r.amt)}`}}
+      else if(/pay ?in ?4|payin4|afterpay|klarna|affirm|sezzle/i.test(t.merchant)){kind='rare';const n=H.filter(h=>(pd(t.date)-pd(h.d))/864e5<75).length+1;why='Pay-later installment'+(n>1?' · '+ord(n)+' payment':'')}
+      else{const ago=h=>(pd(t.date)-pd(h.d))/864e5,recent=H.filter(h=>ago(h)<300).length;
+        const yr=recent<=2&&H.find(h=>ago(h)>=330&&ago(h)<=400&&Math.abs(h.v-v)<=Math.max(2,v*.1));
+        const md=H.length>=3?med(H.map(h=>h.v)):null;
+        if(yr){kind='rare';why='Yearly · same charge '+shortD(yr.d)}
+        else if(md!=null&&v>=50&&v>=md*3&&v-md>=40){kind='big';why=`${Math.round(v/md)}× your usual ${money(md)} here`}
+        else if(H.length<=1&&v>=50){kind='new';why=H.length?'Only seen once before ('+shortD(H[0].d)+')':'First charge from here'}
+        else if(b&&v>=b*.5&&v>=40){kind='budget';why=`${Math.round(v/b*100)}% of your ${CATS[l.cat].n} budget in one charge`}}
+      if(!kind)continue;const key=t.id+':'+l.cat;if(seen.has(key))continue;seen.add(key);
+      odd.push({t,cat:l.cat,v,kind,why,normal:norm.has(t.id)})}}
+  odd.sort((a,b)=>b.v-a.v);
+  const flagged=odd.filter(o=>!o.normal),oddSum=flagged.reduce((a,o)=>a+o.v,0);
+  // Over/under: the same number as the Dashboard for this month; for a finished month, total spent against total budget.
+  let over,tb,spent,day;
+  if(live){const p=paceNow();over=-p.under;tb=p.tb;spent=p.spent;day=p.day}
+  else{const items=topItems().filter(i=>!i.income);tb=items.reduce((a,i)=>a+(budOf(i)||0),0);spent=AGG[k]?.sp||0;over=spent-tb;day=dim}
+  // Everyday spending by category, leaving out the flagged charges, against that category's share of the pace.
+  const oddBy={};for(const o of flagged)oddBy[o.cat]=(oddBy[o.cat]||0)+o.v;
+  const billBy={},billDue={};if(live)for(const r of recData())if(r.active&&r.dueNow&&CATS[r.cat]&&isSpend(r.cat)){billBy[r.cat]=(billBy[r.cat]||0)+r.amt*r.due.length;billDue[r.cat]=(billDue[r.cat]||0)+r.amt*r.due.filter(d=>d<=day).length}
+  const cats=[];for(const c of Object.keys(CATS)){if(!isSpend(c))continue;const b=BUD[c]?.a||0,sp=(AGG[k]?.cats[c]||0)-(oddBy[c]||0);if(!b&&sp<=0)continue;
+    const bl=Math.min(b,billBy[c]||0),pace=live?Math.min(b,(billDue[c]||0)+(b-bl)*day/dim):b,ahead=sp-pace;
+    if(ahead>=10)cats.push({c,sp,b,pace,ahead})}
+  cats.sort((a,b)=>b.ahead-a.ahead);
+  return{k,live,over,tb,spent,odd,flagged,oddSum,cats,day,dim,mname:MNL[m-1]}}
+function vMonthReview(){const cur=MONTHS.at(-1),k=S.rm&&MONTHS.includes(S.rm)?S.rm:cur,ki=MONTHS.indexOf(k),R=monthReview(k),[y]=k.split('-');
+  const ov=R.over>0,rest=R.over-R.oddSum,o=Math.round(Math.abs(R.over));
+  const head=!R.tb?`<div class="mid">${money(R.spent,false)} spent</div><div class="sub">Set budgets on the Categories page to see what put you over</div>`
+    :`<div class="big">${money(o,false)} <span class="rvtag ${ov?'over':'under'}">${ov?'over':'under'}</span></div><div class="sub">${R.live?'against your budget pace as of today':'for the month, '+money(R.spent,false)+' of '+money(R.tb,false)}</div>`;
+  const split=R.tb&&R.flagged.length?`<div class="rvsplit"><div><b>${money(R.oddSum,false)}</b><span class="ts">${R.flagged.length} unusual charge${R.flagged.length===1?'':'s'}</span></div><div><b>${money(Math.abs(rest),false)} <span class="rvtag ${rest>0?'over':'under'}">${rest>0?'over':'under'}</span></b><span class="ts">without them</span></div></div>
+<p class="note">${ov?(rest<=0?'These charges are what put you over. Without them you’d be under.':`These explain ${money(Math.min(R.oddSum,R.over),false)} of it. The other ${money(rest,false)} is everyday spending running ahead, shown below.`):'You’re under even with these.'}</p>`:R.tb&&ov?'<p class="note">Nothing unusual this month, so it’s everyday spending running ahead. See the categories below.</p>':'';
+  const row=x=>`<div class="revrow${x.normal?' rvnorm':''}"><div>${txRow(x.t)}<span class="rvwhy k-${x.kind}">${esc(x.why)}${x.t.split?' · '+esc(CATS[x.cat].n)+' part '+money(x.v):''}</span></div><button class="okb${x.normal?' undo':''}" data-a="rvnorm" data-v="${x.t.id}" aria-label="${x.normal?'Count as unusual again':'This is normal for me'}">${x.normal?'↺':'✓'}</button></div>`;
+  const nrm=R.odd.filter(x=>x.normal);
+  return`<section class="card hero rvhero"><div class="mnav"><button class="ib" data-a="rm" data-v="${ki-1}" aria-label="Previous month"${ki>0?'':' disabled'}>‹</button><b>${R.mname} ${y} review</b><button class="ib" data-a="rm" data-v="${ki+1}" aria-label="Next month"${k!==cur?'':' disabled'}>›</button></div>
+<div style="text-align:center;margin-top:6px">${head}</div>${split}</section>
+${R.flagged.length?`<section class="card"><div class="ch"><h2>Out of the ordinary</h2><span class="ts">${money(R.oddSum)}</span></div><p class="note">Charges that don’t look like your normal day-to-day spending. Tap ✓ on any that are normal for you and they stop counting here.</p><div class="revlist">${R.flagged.map(row).join('')}</div></section>`:''}
+${R.cats.length?`<section class="card"><div class="ch"><h2>Everyday spending running ahead</h2></div><p class="note">${R.live?'Spending so far against where each budget should be by today':'Spending against each budget'}, leaving out the charges above.${R.over>0&&R.over-R.oddSum<=0&&R.flagged.length?' Other categories coming in under make up for these.':''}</p>
+${R.cats.map(c=>`<button class="arow" data-a="rvcat" data-v="${esc(c.c)}"><span class="tm rowi">${mbadge(c.c,CATS[c.c].c)}<span>${esc(CATS[c.c].n)}<span class="ts" style="display:block">${money(c.sp,false)} spent · ${R.live?money(c.pace,false)+' by today of '+money(c.b,false):money(c.b,false)+' budget'}</span></span></span><span></span><span class="ta neg">+${money(c.ahead,false)}</span></button>`).join('')}</section>`:''}
+${nrm.length?`<section class="card"><div class="ch"><h2>Marked normal</h2><span class="ts">${nrm.length}</span></div><p class="note">Not counted as unusual. Tap ↺ to count one again.</p><div class="revlist">${nrm.map(row).join('')}</div></section>`:''}`}
+
 /* ---------- REVIEW ---------- */
 // Two piles: rows that need a category (red), and rows the app sorted on its own that you haven't checked yet.
 const autoSorted=t=>t.source==='plaid'&&!t.manual&&!needsLook(t);
 function vReview(){const need=T.filter(needsLook).sort((a,b)=>b.date.localeCompare(a.date)),auto=T.filter(autoSorted).sort((a,b)=>b.date.localeCompare(a.date)),lim=S.revAll?1e9:60;
-  if(!need.length&&!auto.length)return vAmzSync()+`<section class="card hero"><div style="text-align:center"><div class="lbl">Review</div><div class="mid" style="margin:6px 0">All caught up</div><p class="sub">Nothing needs a category and every auto-sorted transaction has been checked.</p>
+  if(!need.length&&!auto.length)return vAmzSync()+vMonthReview()+`<section class="card hero"><div style="text-align:center"><div class="lbl">Review</div><div class="mid" style="margin:6px 0">All caught up</div><p class="sub">Nothing needs a category and every auto-sorted transaction has been checked.</p>
 <div class="btns" style="justify-content:center"><button class="btn" data-a="reviewoff">Turn off review mode</button></div></div></section>`;
   const sec=(title,sub,list,check)=>!list.length?'':`<section class="card"><div class="ch"><h2>${title}</h2><span class="ts">${list.length}</span></div><p class="note">${sub}</p>
 ${check&&list.length>1?`<div class="btns" style="margin:4px 0 8px"><button class="btn sec" data-a="revall">Mark all ${list.length} as right</button></div>`:''}
 <div class="revlist">${list.slice(0,lim).map(t=>check?`<div class="revrow">${txRow(t)}<button class="okb" data-a="revok" data-v="${t.id}" aria-label="Category looks right">✓</button></div>`:txRow(t)).join('')}</div>
 ${list.length>lim?`<button class="link" data-a="revmore">Show all ${list.length}</button>`:''}</section>`;
-  return vAmzSync()+`<section class="card hero"><div style="text-align:center"><div class="lbl">Review</div><div class="big">${need.length+auto.length}</div><div class="sub">to look over · tap an icon to change the category</div></div></section>
+  return vAmzSync()+vMonthReview()+`<section class="card hero"><div style="text-align:center"><div class="lbl">Review</div><div class="big">${need.length+auto.length}</div><div class="sub">to look over · tap an icon to change the category</div></div></section>
 ${sec('Needs a category','These couldn’t be sorted or have a question. Pick a category and they drop off this list.',need,false)}
 ${sec('Sorted automatically','Picked by your rules, habits or the bank. Tap ✓ if it’s right, or tap the icon to change it.',auto,true)}`}
 
@@ -1411,6 +1482,9 @@ const ACT={
   tab:v=>go(v),go:v=>{closeSheet();go(v)},retry:()=>start(),
   cexp:g=>{S.open.has(g)?S.open.delete(g):S.open.add(g);render()},
   cm:v=>{S.cm=MONTHS[+v]||null;render()},
+rm:v=>{S.rm=MONTHS[+v]||null;render()},
+rvnorm:id=>{const n=new Set(revNormal()),was=n.has(id);was?n.delete(id):n.add(id);setPref('revnorm',[...n].slice(-500));render();toast(was?'Counted as unusual again':'Marked normal')},
+rvcat:c=>{const cur=MONTHS.at(-1),k=S.rm&&MONTHS.includes(S.rm)?S.rm:cur;goTx({cats:[c],range:'custom',from:k+'-01',to:k===cur?ds(TODAY):ds(new Date(+k.slice(0,4),+k.slice(5),0))})},
   itemgo:key=>{const it=topItems().find(i=>i.key===key),cats=it?it.cats:[key],cur=MONTHS.at(-1),k=S.tab==='cats'&&S.cm?S.cm:cur;goTx({cats,range:'custom',from:k+'-01',to:k===cur?ds(TODAY):ds(new Date(+k.slice(0,4),+k.slice(5),0))})},
   budone:key=>openSheet('budone',key),
   savebud:async key=>{const v=$('#budv').value;if(v===''||!(+v>=0)){$('#buderr').textContent='Enter an amount.';return}try{await q(sb.from('money_budgets').upsert({owner:USER.id,category_id:key,amount:+v,rollover:false},{onConflict:'owner,category_id'}));BUD[key]={a:+v,roll:false};closeSheet();recalc();toast('Budget saved')}catch(e){fail(e)}},
