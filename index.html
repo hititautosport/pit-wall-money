@@ -305,6 +305,12 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .cvsay{font-weight:700;font-size:17px;line-height:1.35;margin:12px 0 4px}
 .cvbud{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
 .cvtx .dhead{top:-8px}
+/* Budget profiles + auto balance */
+.bsave{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:8px}
+.abrow{display:grid;grid-template-columns:36px minmax(0,1fr) 104px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.abrow input{text-align:right;font-weight:700}.abrow.pin input{border-color:#58aef0;box-shadow:0 0 0 1px #58aef0}
+.abrow .ts{white-space:normal}.abrow .link{min-height:0;padding:4px 0;font-size:13px}
+.abmsg{font-weight:600;margin:14px 0 4px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:linear-gradient(180deg,color-mix(in srgb,#58aef0 20%,var(--card)),color-mix(in srgb,#2f79dc 8%,var(--card)))}.abmsg.bad{border-color:#e5483b;background:color-mix(in srgb,#e5483b 14%,var(--card))}
+body.blur:not(.peek) :is(.abrow input,.abrow .ts,.abmsg,.bamt,#abtot){filter:blur(9px)}
 body.blur:not(.peek) :is(.cvv,.cvsay,.cvbud input,.cvamt,.cvtx .dhead span:last-child){filter:blur(9px)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -383,7 +389,7 @@ async function loadAll(){
   setAccts(accts);
   RULES=rules.map(r=>({id:r.id,name:r.name,on:r.enabled,match:r.match,conds:r.conditions||[],act:r.actions||{},priority:r.priority}));
   BUD={};buds.forEach(b=>{if(!String(b.category_id).startsWith('grp:'))BUD[b.category_id]={a:+b.amount,roll:false}});
-  VIEWS=views.map(v=>({id:v.id,name:v.name,s:v.settings||{}}));
+  VIEWS=takeViews(views).map(v=>({id:v.id,name:v.name,s:v.settings||{}}));
   ROWS=txs;SPLITS={};splits.forEach(s=>(SPLITS[s.transaction_id]||(SPLITS[s.transaction_id]=[])).push({id:s.id,amt:+s.amount,cat:s.category_id,note:s.note||''}));
   compute()}
 function compute(){
@@ -444,7 +450,7 @@ function ruleText(r){const a=[];if(r.act.cat&&CATS[r.act.cat])a.push(CATS[r.act.
 const localPatch=(ids,patch)=>{const s=new Set(ids);for(const r of ROWS)if(s.has(r.id))Object.assign(r,patch)};
 async function dbUpdateTx(ids,patch){for(let i=0;i<ids.length;i+=150)await q(sb.from('money_transactions').update(patch).in('id',ids.slice(i,i+150)))}
 async function saveTx(id,patch){localPatch([id],patch);recalc();try{await dbUpdateTx([id],patch)}catch(e){fail(e);await reload()}}
-async function reload(){try{await loadAll();render();refreshSheet();syncAlerts();syncAmazon()}catch(e){fail(e)}}
+async function reload(){try{await loadAll();render();refreshSheet();budWatch();syncAlerts();syncAmazon()}catch(e){fail(e)}}
 async function applyRule(r,incl){
   const m=T.filter(t=>(incl||!t.manual)&&!t.split&&ruleOK(r,t)),a=r.act;let n=0;
   if(a.cat){const ids=m.filter(t=>t.cat!==a.cat).map(t=>t.id);if(ids.length){await dbUpdateTx(ids,{category_id:a.cat,manual_category:false});localPatch(ids,{category_id:a.cat,manual_category:false});n=ids.length}}
@@ -1301,12 +1307,89 @@ let profT;async function saveProfile(patch){Object.assign(PROF,patch);clearTimeo
 const setPref=(k,v)=>{PROF.prefs={...PROF.prefs,[k]:v};saveProfile({})};
 const ageNow=()=>{if(!PROF.birthday)return null;const b=pd(PROF.birthday);return(TODAY-b)/(365.2425*864e5)};
 const longD=d=>{const x=pd(d);return MNL[x.getMonth()]+' '+x.getDate()+', '+x.getFullYear()};
+/* ---------- budget profiles: save, autosave, restore ---------- */
+// Kept as rows in money_saved_views (settings.kind 'budget'), so each save is its own record. One 'budstate' row
+// remembers the current totals and the day they last changed; a week untouched makes an autosave.
+let BSAVES=[],BSTATE=null,bwBusy=false;
+const budMap=()=>Object.fromEntries(Object.entries(BUD).filter(([c,b])=>CATS[c]&&+b.a>0).map(([c,b])=>[c,+b.a]));
+const budSig=m=>JSON.stringify(Object.entries(m).filter(([,a])=>+a>0).map(([c,a])=>[c,+a]).sort((a,b)=>a[0]<b[0]?-1:1));
+const budTotal=m=>Object.entries(m).reduce((a,[c,v])=>a+(CATS[c]&&isSpend(c)?+v:0),0);
+const plusDays=(d,n)=>{const x=pd(d);x.setDate(x.getDate()+n);return ds(x)};
+function takeViews(rows){const k=v=>v.settings?.kind;BSAVES=rows.filter(v=>k(v)==='budget').map(v=>({id:v.id,name:v.name,at:v.settings.at,auto:!!v.settings.auto,b:v.settings.b||{}})).reverse();
+  const st=rows.find(v=>k(v)==='budstate');BSTATE=st?{id:st.id,sig:st.settings.sig,at:st.settings.at}:null;return rows.filter(v=>!k(v))}
+async function addBudSave(name,auto){const b=budMap(),at=ds(TODAY),d=await q(sb.from('money_saved_views').insert({owner:USER.id,name,settings:{kind:'budget',auto:!!auto,at,b}}).select().single());BSAVES.unshift({id:d.id,name,at,auto:!!auto,b})}
+async function budWatch(){if(bwBusy||!USER)return;bwBusy=true;try{const m=budMap(),sig=budSig(m),at=ds(TODAY),row={kind:'budstate',sig,at};
+    if(!BSTATE){const d=await q(sb.from('money_saved_views').insert({owner:USER.id,name:'Budget state',settings:row}).select().single());BSTATE={id:d.id,sig,at}}
+    else if(BSTATE.sig!==sig){await q(sb.from('money_saved_views').update({settings:row}).eq('id',BSTATE.id));BSTATE={...BSTATE,sig,at}}
+    else if(Object.keys(m).length&&plusDays(BSTATE.at,7)<=at&&!BSAVES.some(x=>budSig(x.b)===sig)){await addBudSave('Autosave '+longD(at),true);render()}
+  }catch(e){console.warn(e)}bwBusy=false}
+// Before anything replaces the whole budget, today's totals are saved unless they already are.
+async function guardSave(why){const m=budMap(),sig=budSig(m);if(Object.keys(m).length&&!BSAVES.some(x=>budSig(x.b)===sig))await addBudSave(`Before ${why}, ${shortD(ds(TODAY))}`,true)}
+async function applyBudgets(m){const rows=Object.entries(m).filter(([c,a])=>CATS[c]&&+a>0),gone=Object.keys(BUD).filter(c=>!rows.some(r=>r[0]===c));
+  if(rows.length)await q(sb.from('money_budgets').upsert(rows.map(([c,a])=>({owner:USER.id,category_id:c,amount:+a,rollover:false})),{onConflict:'owner,category_id'}));
+  if(gone.length)await q(sb.from('money_budgets').delete().in('category_id',gone));
+  BUD=Object.fromEntries(rows.map(([c,a])=>[c,{a:+a,roll:false}]))}
+function vBudSet(){const m=budMap(),sig=budSig(m),same=BSAVES.find(x=>budSig(x.b)===sig),n=Object.keys(m).length;
+  return`<section class="card"><div class="arow" style="border-bottom:0;padding-top:0"><span class="tm">Total monthly budget<span class="ts wrap2" style="display:block">${same?`Saved as “${esc(same.name)}”`:BSTATE&&n?`Autosaves ${shortD(plusDays(BSTATE.at,7))} if you leave it alone`:'Not saved yet'}</span></span><span></span><span class="ta">${money(budTotal(m),false)}</span></div>
+<div class="btns" style="margin-top:4px"><button class="btn" data-a="autobal">Auto balance</button><button class="btn sec" data-a="bud">Edit budgets</button></div><p class="note">Auto balance looks at what you really spend and suggests a budget for each category that adds up to the total you pick. You see it all before anything changes.</p></section>
+<section class="card" style="margin-top:14px"><h2>Saved budgets</h2><label class="field" style="margin-bottom:0"><span>Save the current one as</span><div class="bsave"><input id="bsname" type="text" maxlength="60" placeholder="Name it anything" autocomplete="off"><button class="btn" data-a="budsave"${n?'':' disabled'}>Save</button></div></label>
+${BSAVES.map(x=>`<button class="arow" data-a="budprof" data-v="${x.id}"><span class="tm">${esc(x.name)}<span class="ts" style="display:block">${x===same?'In use now':'Saved '+shortD(x.at)}</span></span><span></span><span class="ta">${money(budTotal(x.b),false)} ›</span></button>`).join('')||'<p class="note">Nothing saved yet.</p>'}
+<p class="note">Budgets left alone for a week save themselves the next time you open the app. Tap one to compare it or go back to it.</p></section>`}
+function shBudProf(id){const x=BSAVES.find(b=>b.id===id);if(!x)return'<div class="grab"></div><p class="note">That saved budget isn’t here anymore.</p><div class="btns"><button class="btn sec" data-a="close">Close</button></div>';
+  const m=budMap(),ks=Object.keys(CATS).filter(c=>x.b[c]||m[c]).sort((a,b)=>(x.b[b]||0)-(x.b[a]||0)),diff=ks.filter(c=>(x.b[c]||0)!==(m[c]||0)),same=!diff.length,lost=Object.keys(x.b).filter(c=>!CATS[c]).length;
+  const row=c=>`<div class="arow"><span class="tm rowi">${mbadge(c,CATS[c].c)}<span>${esc(CATS[c].n)}${(x.b[c]||0)!==(m[c]||0)?`<span class="ts" style="display:block">Now ${m[c]?money(m[c],false):'no budget'}</span>`:''}</span></span><span></span><span class="ta">${x.b[c]?money(x.b[c],false):'None'}</span></div>`;
+  return`<div class="grab"></div><h3>${esc(x.name)}</h3><p class="note">Saved ${longD(x.at)} · ${money(budTotal(x.b),false)} a month${same?'. This is the budget you’re using now.':`, compared with ${money(budTotal(m),false)} now.`}</p>
+<div class="btns">${same?'':`<button class="btn" data-a="budrestore" data-v="${x.id}">Use this budget</button>`}<button class="btn sec" data-a="buddel" data-v="${x.id}">Delete</button><button class="btn sec" data-a="close">Close</button></div>
+${same?'':'<p class="ts wrap2" style="margin-top:8px">Your current budget is saved first, so you can switch back.</p>'}${lost?`<p class="note">${lost} categor${lost===1?'y':'ies'} from this save no longer exist${lost===1?'s':''} and will be skipped.</p>`:''}
+${diff.length?`<h2 style="margin-top:18px">What would change</h2>${diff.map(row).join('')}`:''}${ks.length>diff.length?`<h2 style="margin-top:18px">${diff.length?'Stays the same':'Budgets'}</h2>${ks.filter(c=>!diff.includes(c)).map(row).join('')}`:''}`}
+
+/* ---------- auto balance ---------- */
+// What each category normally costs. Bills are kept at what they cost now; one freak month is capped so it can't set the budget.
+function needs(n){const cur=MONTHS.at(-1),done=MONTHS.filter(k=>k!==cur),win=done.slice(-n),bills={};
+  for(const r of recData())if(r.active&&CATS[r.cat]&&isSpend(r.cat))bills[r.cat]=(bills[r.cat]||0)+r.amt*(r.f==='twice'?2:FMON[r.f]?1/FMON[r.f]:30.4/FDAYS[r.f]);
+  const out=[];for(const c of Object.keys(CATS)){if(!isSpend(c)||c==='uncat'||c==='amazon')continue;const now=BUD[c]?.a||0;
+    // A category that's new averages over the months since it started (at least three).
+    const f=done.findIndex(k=>catSpent(c,k)>.5),since=f<0?0:done.length-f,ks=win.slice(-Math.max(3,Math.min(win.length,since))),raw=ks.map(k=>Math.max(0,catSpent(c,k))),used=raw.filter(v=>v>.5).length,md=med(raw),v=md>0?raw.map(x=>Math.min(x,md*2.5)):raw;
+    let avg=v.reduce((a,x)=>a+x,0)/(v.length||1),fixed=bills[c]||0;const l3=done.slice(-3).map(k=>catSpent(c,k)),hi=Math.max(...l3),lo=Math.min(...l3);
+    if(l3.length===3&&lo>=50&&hi-lo<=hi*.03){fixed=hi;avg=hi}
+    if(!now&&!fixed&&(avg<5||used<Math.min(3,n)))continue;
+    fixed=Math.ceil(fixed-.01);let flex=Math.max(0,avg-fixed);if(fixed&&flex<fixed*.1)flex=0;
+    if(fixed||flex||now)out.push({c,now,fixed,flex,avg:fixed+flex,used,of:ks.length})}
+  return out}
+function balance(rows,total,pins){const T_=Math.round(total),free=rows.filter(r=>pins[r.c]==null),rec={};let pin=0;for(const r of rows)if(pins[r.c]!=null){rec[r.c]=pins[r.c];pin+=pins[r.c]}
+  const bills=free.reduce((a,r)=>a+r.fixed,0),flex=free.reduce((a,r)=>a+r.flex,0),rest=r2(T_-pin-bills);free.forEach(r=>rec[r.c]=r.fixed);
+  if(rest<0)return{rec,short:-rest,bills,pin,flex,rest};if(!flex)return{rec,spare:rest,bills,pin,flex,rest};
+  // Everyday categories share what's left in proportion to normal spending, in $5 steps, adding up exactly.
+  const fl=free.filter(r=>r.flex>0).map(r=>{const w=r.flex/flex*rest,a=Math.floor(w/5)*5;return{c:r.c,a,m:w-a}}).sort((a,b)=>b.m-a.m);let left=r2(rest-fl.reduce((a,x)=>a+x.a,0));
+  for(let i=0;left>=5;i=(i+1)%fl.length){fl[i].a+=5;left=r2(left-5)}if(left>0)fl.reduce((a,b)=>b.a>a.a?b:a).a+=left;
+  fl.forEach(x=>rec[x.c]=r2(rec[x.c]+x.a));return{rec,bills,pin,flex,rest}}
+const abNow=()=>{const rows=needs(TMP.n),avg=Math.round(rows.reduce((a,r)=>a+r.avg,0));return{rows,avg,...balance(rows,TMP.tot,TMP.pins)}};
+function shAuto(){if(!TMP.pins)TMP={n:12,tot:Math.round(budTotal(budMap()))||null,pins:{}};if(!TMP.tot)TMP.tot=Math.round(needs(TMP.n).reduce((a,r)=>a+r.avg,0));
+  const x=abNow(),nowT=Math.round(budTotal(budMap())),done=MONTHS.slice(0,-1).slice(-TMP.n),inc=done.length?done.reduce((a,k)=>a+AGG[k].inc,0)/done.length:0,pct=x.flex?Math.round((x.rest/x.flex-1)*100):0;
+  const az=CATS.amazon&&done.length?done.reduce((a,k)=>a+Math.max(0,catSpent('amazon',k)),0)/done.length:0,P=TMP.pins,np=Object.keys(P).length;
+  const msg=x.short?`Your bills${np?' and the amounts you set':''} already come to ${money(x.bills+x.pin,false)}. Raise the total by at least ${money(x.short,false)}${np?' or lower an amount you set':''}.`
+    :x.spare?`${money(x.spare,false)} isn’t assigned to anything. Raise an amount you set, or tap “Let it balance” on one.`
+    :!x.flex?'This adds up exactly.':`${money(x.bills,false)} covers bills. ${np?money(x.pin,false)+' is what you set. ':''}The other ${money(x.rest,false)} goes to everyday spending, ${Math.abs(pct)<2?'about what you normally spend':Math.abs(pct)+'% '+(pct<0?'less':'more')+' than you normally spend'}.`;
+  const rows=[...x.rows].sort((a,b)=>(b.fixed&&!b.flex?1:0)-(a.fixed&&!a.flex?1:0)||b.avg-a.avg);
+  return`<div class="grab"></div><h3>Auto balance</h3>
+<label class="field"><span>Total monthly budget</span><input id="abtot" type="number" inputmode="decimal" min="0" step="1" data-c="abtot" value="${TMP.tot}"></label>
+<div class="chips"><button class="chip${TMP.tot===nowT?' on':''}" data-a="abset" data-v="${nowT}">Budget now&nbsp;<span class="bamt">${money(nowT,false)}</span></button><button class="chip${TMP.tot===x.avg?' on':''}" data-a="abset" data-v="${x.avg}">Usual spending&nbsp;<span class="bamt">${money(x.avg,false)}</span></button></div>
+${inc>0?`<p class="note">About <span class="bamt">${money(inc,false)}</span> a month has come in over the same stretch.</p>`:''}
+<div class="field"><span>Based on the last</span><div class="chips">${[3,6,12].map(n=>`<button class="chip${TMP.n===n?' on':''}" data-a="abn" data-v="${n}" aria-pressed="${TMP.n===n}">${n} months</button>`).join('')}</div></div>
+<div class="abmsg${x.short||x.spare?' bad':''}">${msg}</div>
+<p class="note">Change any amount to lock it in, and the rest rebalance around it.</p>
+${rows.map(r=>{const v=x.rec[r.c],pin=P[r.c]!=null;return`<div class="abrow${pin?' pin':''}">${mbadge(r.c,CATS[r.c].c)}<span class="tmid"><span class="tm">${esc(CATS[r.c].n)}</span><span class="ts" style="display:block">${r.fixed&&!r.flex?'Bill':'Usually '+money(r.avg,false)} · budget now ${r.now?money(r.now,false):'none'}${!r.fixed&&r.used<r.of/2?` · used ${r.used} of ${r.of} months`:''}</span>${pin?`<button class="link" data-a="abfree" data-v="${esc(r.c)}">Let it balance</button>`:''}</span><input type="number" inputmode="decimal" min="0" step="1" data-c="abpin" data-k="${esc(r.c)}" value="${v}" aria-label="${esc(CATS[r.c].n)} suggested budget"></div>`}).join('')}
+<div class="arow tot"><span class="tm">Total</span><span></span><span class="ta">${money(Object.values(x.rec).reduce((a,v)=>a+v,0),false)}</span></div>
+${az>=25?`<p class="note">About <span class="bamt">${money(az,false)}</span> a month of older Amazon orders was never sorted into categories, so it isn’t counted. Some categories may really run a little higher.</p>`:''}
+<div class="btns"><button class="btn" data-a="abapply"${x.short||x.spare?' disabled':''}>Use this budget</button><button class="btn sec" data-a="close">Cancel</button></div><p class="ts wrap2" style="margin-top:8px">Your current budget is saved first, so you can go back any time.</p>`}
+
 const STARTS={last:'Last page I used',dash:'Dashboard',tx:'Transactions',cats:'Categories',rec:'Recurrings',inv:'Investments',ret:'Retirement'};
 function vSettings(){const open=S.set,age=ageNow(),ra=pref('retire_age',null);
   const rows=[
     ['you','You',PROF.birthday?`Born ${longD(PROF.birthday)}${ra?' · retire at '+ra:''}`:'Add your birthday for the retirement calculator','k:retirement','#9b59d0'],
     ['acct','Banks & accounts',`${CONNS.length} connected · ${ACCTS.filter(a=>!a.closed).length} accounts`,'transfer','#2f79dc'],
     ['rules','Sorting rules',`${RULES.length} rule${RULES.length===1?'':'s'}`,'g:req','#1fa39a'],
+    ['bud','Budgets',`${money(budTotal(budMap()),false)} a month${BSAVES.length?` · ${BSAVES.length} saved`:''}`,'g:out','#36a2c2'],
     ['notif','Notifications',openAlerts().length?`${openAlerts().length} need${openAlerts().length===1?'s':''} a look`:'Card due dates, big purchases, low balance and more','fees','#e5483b'],
     ['app','App',`Opens to ${STARTS[pref('start','last')].replace('Last page I used','last page')}${pref('blur',false)?' · amounts blurred':''}`,'subs','#7d8aa6'],
     ['wid','Home screen widget','Your Dashboard chart on your home screen','investment','#2a72dc'],
@@ -1315,7 +1398,7 @@ function vSettings(){const open=S.set,age=ageNow(),ra=pref('retire_age',null);
 <label class="field"><span>Plan to retire at</span><select data-c="pref" data-k="retire_age">${ageOpts(ra)}</select></label><p class="note">Only used for the Retirement page. ${age?'You’re '+Math.floor(age)+'.':''}</p>
 <label class="field"><span>Sign-in email</span><input id="newemail" type="email" autocomplete="email" value="${esc(USER?.email||'')}"></label>
 <div class="btns"><button class="btn sec" data-a="chgemail">Change email</button></div><p class="note">Your money stays with your account, not the email, so nothing is lost. Supabase emails a confirm link to both the old and new address; the change happens once both are clicked.</p></section>`,
-    acct:vAcct,rules:vRules,imp:vImport,notif:vNotif,wid:vWidget,
+    acct:vAcct,rules:vRules,bud:vBudSet,imp:vImport,notif:vNotif,wid:vWidget,
     app:()=>`<section class="card"><label class="field"><span>When the app opens, show</span><select data-c="pref" data-k="start">${opts(STARTS,pref('start','last'))}</select></label>
 <label class="tog"><input type="checkbox" data-c="prefb" data-k="review"${pref('review',false)?' checked':''}><span><b>Review mode</b><span class="ts" style="display:block">Adds a Review tab with everything that needs a category or was sorted automatically. Handy while you're setting up; turn it off when you're done.</span></span></label>
 <label class="tog"><input type="checkbox" data-c="prefb" data-k="blur"${pref('blur',false)?' checked':''}><span><b>Blur dollar amounts</b><span class="ts" style="display:block">For using the app around other people. Tap the Faux Pilot name at the top to peek.</span></span></label>
@@ -1515,7 +1598,7 @@ function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
 <div class="ts pickfor">${esc(t.merchant)} · ${money(Math.abs(t.amt))}</div></div>
 <div class="picklist">${ks.map(k=>`<button class="pickrow${k===t.cat?' on':''}" data-a="pickset" data-v="${esc(k)}" data-s="${esc((CATS[k].n+' '+(PGN[CATS[k].p]?.[1]||'')).toLowerCase())}">${mbadge(k,CATS[k].c)}<span class="tm">${esc(CATS[k].n)}</span>${k===t.cat?'<span class="pchk" aria-label="Current">✓</span>':''}</button>`).join('')}<p class="note" id="picknone" hidden>No category matches that.</p></div>`}
 function pickFilter(v){const q=String(v||'').trim().toLowerCase();let any=0;document.querySelectorAll('.pickrow').forEach(r=>{const ok=!q||r.dataset.s.includes(q);r.hidden=!ok;if(ok)any++});const nn=$('#picknone');if(nn)nn.hidden=!!any}
-const SHEETS={widget:shWidget,amzbm:shAmzBm,contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,cat:shCat,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
+const SHEETS={budprof:shBudProf,autobal:shAuto,widget:shWidget,amzbm:shAmzBm,contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,cat:shCat,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
 function openSheet(type,id,v){if(SH&&SH.type==='cat'&&!(type==='cat'&&id===SH.id))NAV.push({id:SH.id,v:CATV,st:$('.panel').scrollTop,x:$('#cvchart')?.scrollLeft});if(v)CATV=v;SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0;if(type==='cat')catScroll()}
 function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop,cx=$('#cvchart')?.scrollLeft;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='cat')catScroll(cx);if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
 function closeSheet(){if(NAV.length){const b=NAV.pop();EDIT=null;TMP={};CATV=b.v;SH={type:'cat',id:b.id};$('#sheet').dataset.t='cat';refreshSheet();$('.panel').scrollTop=b.st;catScroll(b.x);return}SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
@@ -1544,12 +1627,12 @@ function markPill(){syncPills()}
 let LOCK=0;function go(k,smooth=true){if(k==='acct'||k==='rules'){S.set=k;k='set';const w=$('#pg-set>.wrap');if(w)w.innerHTML=vSettings()}if(!VIEWR[k]||!PAGES.some(p=>p[0]===k))k='dash';LOCK=Date.now()+(smooth?900:150);S.tab=k;store.set('tab',k);const i=PAGES.findIndex(p=>p[0]===k),p=$('#pager');p.scrollTo({left:i*p.clientWidth,behavior:smooth?'smooth':'auto'});if(!smooth)syncPills()}
 function render(){if(!USER)return;ro.disconnect();const rebuilt=shell(),first=$('#pager').hidden;$('#main').hidden=true;$('#pager').hidden=false;$('#pills').hidden=false;
   for(const[k]of PAGES)$('#pg-'+k+'>.wrap').innerHTML=VIEWR[k]();reviewBadge();renderList();mountCharts();if(first||rebuilt)go(S.tab,false);else markPill()}
-const recalc=()=>{compute();render();refreshSheet()};
+const recalc=()=>{compute();render();refreshSheet();if(!BSTATE||BSTATE.sig!==budSig(budMap()))budWatch().then(()=>{if(S.set==='bud')render()})};
 const afterF=()=>{S.view=null;S.showN=120;render();refreshSheet()};
 const goTx=f=>{S.f={...F0(),...f};S.q='';S.view=null;S.showN=120;closeAll();render();go('tx');$('#pg-tx').scrollTop=0};
 function showLogin(msg){USER=null;closeAll();$('#pager').hidden=true;$('#pills').hidden=true;$('#main').hidden=false;$('#main').innerHTML=`<section class="card" style="max-width:460px;margin:0 auto"><h2>Sign in</h2><p class="note">Use your Supabase login for this project. Your money data is locked to your account.</p>
 <form id="lf"><label class="field"><span>Email</span><input id="le" type="email" autocomplete="username" required></label><label class="field"><span>Password</span><input id="lp" type="password" autocomplete="current-password" required></label><div class="err" id="lerr">${esc(msg||'')}</div><div class="btns"><button class="btn" type="submit">Sign in</button></div></form></section>`}
-async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render();syncAlerts();pushInit();syncAmazon()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
+async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render();budWatch();syncAlerts();pushInit();syncAmazon()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
 async function moveRule(id,d){const i=RULES.findIndex(r=>r.id===id),j=i+d;if(i<0||j<0||j>=RULES.length)return;[RULES[i],RULES[j]]=[RULES[j],RULES[i]];RULES.forEach((r,k)=>r.priority=(k+1)*10);render();
   try{await Promise.all([RULES[i],RULES[j]].map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))));if(RULES.some((r,k)=>k!==i&&k!==j))await Promise.all(RULES.filter((r,k)=>k!==i&&k!==j).map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))))}catch(e){fail(e)}}
 const ACT={
@@ -1634,6 +1717,13 @@ rvcat:c=>{const cur=MONTHS.at(-1),k=S.rm&&MONTHS.includes(S.rm)?S.rm:cur;goTx({c
   cfcat:c=>goTx({cats:[c],range:'custom',from:MONTHS.at(-Math.min(S.cf,MONTHS.length))+'-01',to:ds(TODAY)}),
   cfgrp:g=>goTx({cats:Object.keys(CATS).filter(k=>CATS[k].p===g),range:'custom',from:MONTHS.at(-Math.min(S.cf,MONTHS.length))+'-01',to:ds(TODAY)}),
   bud:()=>openSheet('budgets'),
+  budsave:async(v,b)=>{const el=$('#bsname'),n=el.value.trim();if(!n){el.focus();toast('Give it a name first');return}b.disabled=true;try{await addBudSave(n,false);render();toast('Saved '+n)}catch(e){b.disabled=false;fail(e)}},
+  budprof:id=>openSheet('budprof',id),
+  budrestore:async(id,b)=>{const x=BSAVES.find(y=>y.id===id);if(!x)return;b.disabled=true;try{await guardSave('switching');await applyBudgets(x.b);closeSheet();recalc();toast('Using '+x.name)}catch(e){fail(e);await reload()}},
+  buddel:async(id,b)=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to delete';return}try{await q(sb.from('money_saved_views').delete().eq('id',id));BSAVES=BSAVES.filter(x=>x.id!==id);closeSheet();render();toast('Deleted')}catch(e){fail(e)}},
+  autobal:()=>{TMP={};openSheet('autobal')},abset:v=>{TMP.tot=+v;refreshSheet()},abn:v=>{TMP.n=+v;refreshSheet()},abfree:c=>{delete TMP.pins[c];refreshSheet()},
+  abapply:async(v,b)=>{const x=abNow();if(x.short||x.spare)return;b.disabled=true;const m=budMap(),nx={};for(const c in m)if(!isSpend(c))nx[c]=m[c];Object.assign(nx,x.rec);
+    try{await guardSave('auto balance');await applyBudgets(nx);closeSheet();recalc();toast('New budget is on')}catch(e){fail(e);await reload()}},
   joint:async id=>{const a=AC[id];if(!a)return;const sh=a.o!=='joint';try{await q(sb.from('money_accounts').update({shared:sh}).eq('id',id));a.o=sh?'joint':'mine';recalc()}catch(e){fail(e)}},
   newrule:()=>{EDIT={id:null,name:'',on:true,match:'all',conds:[C('merchant','contains','')],act:{cat:''},isNew:true,applyPast:true,inclManual:false};openSheet('rule')},
   editrule:v=>{EDIT={...clone(RULES.find(r=>r.id===v)),applyPast:false,inclManual:false};openSheet('rule')},
@@ -1665,7 +1755,7 @@ rvcat:c=>{const cur=MONTHS.at(-1),k=S.rm&&MONTHS.includes(S.rm)?S.rm:cur;goTx({c
   copyrules:()=>{const txt=JSON.stringify(RULES.map(r=>({name:r.name,on:r.on,match:r.match,conds:r.conds,act:r.act})),null,1);$('#imp').value=txt;
     try{navigator.clipboard.writeText(txt).then(()=>toast('Rules copied'),()=>toast('Copy blocked. The rules are in the box below.'))}catch(e){toast('Copy blocked. The rules are in the box below.')}}
 };
-const CHG={colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colkids=el.checked},bday:v=>{saveProfile({birthday:v||null});render()},
+const CHG={abtot:v=>{if(+v>0)TMP.tot=Math.round(+v);refreshSheet()},abpin:(v,el)=>{const c=el.dataset.k;if(v===''||!(+v>=0))delete TMP.pins[c];else TMP.pins[c]=r2(+v);refreshSheet()},colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colkids=el.checked},bday:v=>{saveProfile({birthday:v||null});render()},
   pref:(v,el)=>{const k=el.dataset.k,n=el.type==='number'||k==='retire_age';setPref(k,v===''?null:n?+v:v);render()},
   nb:(v,el)=>{setN(el.dataset.k,el.checked);render()},
   nn:(v,el)=>{const n=+v;if(n>0){setN(el.dataset.k,n);render()}},
