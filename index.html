@@ -288,6 +288,24 @@ body.blur:not(.peek) svg[data-chart] text{filter:blur(4px)}
 .okb:active{transform:scale(.92)}
 #pg-review .card+.card{margin-top:14px}
 .steps{margin:10px 0;padding-left:22px}.steps li{margin:6px 0;line-height:1.4}
+/* Category screen: months against budget, then its transactions */
+#sheet[data-t=cat] .panel{height:94vh;height:94dvh;max-height:none}
+.cvbar{display:flex;justify-content:space-between;align-items:center;margin:-6px 0 4px}
+.cvhero{text-align:center;padding:16px}.cvhero .mb{margin:0 auto 6px}.cvhero h3{font-size:26px;color:#fff;overflow-wrap:anywhere}
+.cvchart{position:relative;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:10px -6px 0}.cvchart::-webkit-scrollbar{display:none}
+.cvin{position:relative;display:flex;min-width:max-content;justify-content:flex-end}
+.cvm{appearance:none;background:none;border:0;border-radius:10px;padding:0;width:46px;flex:none;font:600 13px Barlow,sans-serif;color:var(--mute);cursor:pointer;text-align:center}
+.cvm .col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:130px}.cvm .cvv{display:block;font-size:12px;line-height:18px;color:var(--mute)}
+.cvm i{display:block;width:28px;min-height:3px;border-radius:7px 7px 2px 2px;background:linear-gradient(90deg,rgba(255,255,255,.28),transparent 45%,rgba(0,0,0,.12)),linear-gradient(180deg,#7cc6ff,#2f79dc 60%,#1a4fae)}
+.cvm i.near,.cvkey i.near{background:linear-gradient(90deg,rgba(255,255,255,.28),transparent 45%,rgba(0,0,0,.12)),linear-gradient(180deg,#ffd07a,#e8961c)}.cvm i.over,.cvkey i.over{background:linear-gradient(90deg,rgba(255,255,255,.28),transparent 45%,rgba(0,0,0,.12)),linear-gradient(180deg,#ff7d70,#c62a21)}
+.cvm .ml{display:block;line-height:16px;padding:6px 0 8px}.cvm .ml small{display:block;font-size:11px;min-height:16px}
+.cvm.on{background:color-mix(in srgb,#58aef0 16%,transparent);color:var(--ink)}.cvm.on .cvv,.cvm.on .ml{color:var(--ink);font-weight:800}
+.cvline{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.65;pointer-events:none;z-index:1}
+.cvkey{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:4px}.cvkey span{display:inline-flex;align-items:center;gap:6px}.cvkey i{width:11px;height:11px;border-radius:3px;background:linear-gradient(180deg,#7cc6ff,#2f79dc)}.cvkey i.ln{height:0;width:16px;border-radius:0;background:none;border-top:2px dashed var(--ink);opacity:.65}
+.cvsay{font-weight:700;font-size:17px;line-height:1.35;margin:12px 0 4px}
+.cvbud{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.cvtx .dhead{top:-8px}
+body.blur:not(.peek) :is(.cvv,.cvsay,.cvbud input,.cvamt,.cvtx .dhead span:last-child){filter:blur(9px)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -590,13 +608,51 @@ function vCats(){const cur=MONTHS.at(-1),k=S.cm&&MONTHS.includes(S.cm)?S.cm:cur,
   const row=(i,child)=>{const p=i.b?i.s/i.b:null,cls=p==null?'':pctCol(p),open=S.open.has(i.id);
     return`<div class="crow${child?' child':''}"><button class="cname" ${i.type==='grp'&&!child?`data-a="cexp" data-v="${esc(i.id)}" aria-expanded="${open}"`:`data-a="itemgo" data-v="${esc(i.key)}"`}>${i.type==='grp'&&!child?`<span class="tri${open?' open':''}" style="--c:${i.color}"></span>`:''}${mbadge(i.icon,i.color)}<span class="tm">${esc(i.name)}</span></button>
 <span class="ta cs ${cls==='over'&&!i.income?'neg':i.s<0?'pos':''}">${money(i.s,false)}</span><span class="cbar">${p==null?'':`<i class="${i.income?'':cls}" style="width:${Math.min(100,Math.max(2,p*100))}%"></i>`}</span><button class="cb" data-a="budone" data-v="${esc(i.key)}" aria-label="Budget for ${esc(i.name)}">${i.b?money(i.b,false):'<span class="ts">Set</span>'}</button></div>`};
-  const kids=i=>i.cats.map(c=>({type:'cat',id:c,key:c,name:CATS[c].n,color:CATS[c].c,icon:c,cats:[c],income:i.income,s:catSpent(c,k),b:BUD[c]?.a??null})).filter(x=>Math.abs(x.s)>.5||x.b).sort((a,b)=>b.s-a.s).map(x=>row(x,true)).join('');
+  const kids=i=>`<button class="link" style="margin-left:22px" data-a="itemgo" data-v="${esc(i.key)}">All of ${esc(i.name)}, month by month ›</button>`+i.cats.map(c=>({type:'cat',id:c,key:c,name:CATS[c].n,color:CATS[c].c,icon:c,cats:[c],income:i.income,s:catSpent(c,k),b:BUD[c]?.a??null})).filter(x=>Math.abs(x.s)>.5||x.b).sort((a,b)=>b.s-a.s).map(x=>row(x,true)).join('');
   return`<section class="card hero"><div class="mnav"><button class="ib" data-a="cm" data-v="${ki-1}" aria-label="Previous month"${ki>0?'':' disabled'}>‹</button><b>${MNL[m-1]} ${y}</b><button class="ib" data-a="cm" data-v="${ki+1}" aria-label="Next month"${k!==cur?'':' disabled'}>›</button></div>
 <div class="drow"><div><div class="mid">${money(spent,false)}</div><div class="sub">spent in ${MN[m-1]}</div></div><div class="donut"><svg data-chart="donut" role="img" aria-label="Spending by category"></svg></div><div style="text-align:right"><div class="mid">${money(tb,false)}</div><div class="sub">total budget</div></div></div></section>
 <section class="card" style="margin-top:14px"><div class="chead"><span></span><span>Spent</span><span></span><span>Budget</span></div>
 ${sp.map(i=>row(i)+(i.type==='grp'&&S.open.has(i.id)?kids(i):'')).join('')}
 ${inc.length?`<div class="chead" style="margin-top:14px"><span>Money in</span><span>Received</span><span></span><span>Target</span></div>`+inc.map(i=>row(i)+(i.type==='grp'&&S.open.has(i.id)?kids(i):'')).join(''):''}
-<p class="note">Tap a group to open it, a name to see its transactions, or a budget to change it. A group's budget is always the total of its categories.</p></section>`}
+<p class="note">Tap a group to open it, a name to see its past months and transactions, or a budget to change it. A group's budget is always the total of its categories.</p></section>`}
+
+/* ---------- one category (or group): months against budget, then its transactions ---------- */
+// NAV remembers the category screen underneath, so closing a transaction or the category picker comes back to it.
+let NAV=[],CATV={m:null,n:0,bud:null};
+const catItem=key=>topItems().find(i=>i.key===key)||(CATS[key]?{type:'cat',id:key,key,name:CATS[key].n,color:CATS[key].c,icon:key,cats:[key],income:!!CATS[key].g}:null);
+function catStats(it){const cur=MONTHS.at(-1),raw=CATV.bud,b=raw==null?budOf(it):(+raw>0?+raw:null);
+  // Start at the first month this category was used, but always show at least six.
+  const f=MONTHS.findIndex(k=>Math.abs(spentOf(it,k))>.005),from=f<0?MONTHS.length:f,ks=MONTHS.slice(Math.max(0,Math.min(from,MONTHS.length-6)));
+  const rows=ks.map(k=>({k,v:spentOf(it,k)})),done=MONTHS.slice(from).filter(k=>k!==cur).slice(-12).map(k=>spentOf(it,k)),avg=done.length?done.reduce((a,v)=>a+v,0)/done.length:null;
+  const y=cur.slice(0,4),ytd=MONTHS.filter(k=>k.startsWith(y)).reduce((a,k)=>a+spentOf(it,k),0);
+  return{cur,b,rows,done,avg,ytd,y,over:b?done.filter(v=>v>b+.5).length:0,m:MONTHS.includes(CATV.m)?CATV.m:cur}}
+// One freak month would flatten the rest, so the chart tops out at 1.5x a normal high month; its amount still shows.
+function catTop(it){const c=catStats(it),{b,m}=c,s=spentOf(it,m),d=b==null?null:b-s,vs=c.rows.map(r=>r.v).sort((x,y)=>x-y),top=Math.max(1,b||0,vs.at(-1)),base=Math.max(b||0,vs[Math.floor(vs.length*.75)]),hi=(base>0?Math.min(top,base*1.5):top)*1.02,H=126,n=c.done.length,trying=CATV.bud!=null&&(b||0)!==(budOf(it)||0);
+  const cls=v=>it.income||!b||v<=b+.5?'':v<=b*1.1?'near':'over';
+  const say=it.income?(c.avg!=null?`About ${money(c.avg,false)} a month comes in`:''):!n?'No finished months to compare yet':!b?`You spend about ${money(c.avg,false)} a month here`
+    :(c.over?`Over budget in ${c.over} of the last ${n} month${n===1?'':'s'}`:`Under budget ${n===1?'last month':'all of the last '+n+' months'}`)+`. On average you’re ${money(Math.abs(c.avg-b),false)} ${c.avg>b?'over':'under'}.`;
+  return`<section class="card hero cvhero">${mbadge(it.icon,it.color,'lg')}<h3>${esc(it.name)}</h3><div class="big">${money(s)}</div><div class="sub">${it.income?'received':'spent'} in ${MNL[+m.slice(5)-1]}${m.slice(0,4)!==c.y?' '+m.slice(0,4):''}${d==null||it.income?'':` · <b>${money(Math.abs(d),false)} ${d<0?'over':m===c.cur?'left':'under'}</b>`}</div></section>
+<section class="card" style="margin-top:14px"><div class="ch"><h2>Month by month</h2>${b?`<span class="ts cvamt">${trying?'Trying ':it.income?'Target ':'Budget '}${money(b,false)}</span>`:''}</div>
+<div class="cvchart" id="cvchart"><div class="cvin">${b?`<div class="cvline" style="top:${(130-b/hi*H).toFixed(1)}px"></div>`:''}${c.rows.map((r,i)=>`<button class="cvm${r.k===m?' on':''}" data-a="catm" data-v="${r.k}" aria-pressed="${r.k===m}" aria-label="${MNL[+r.k.slice(5)-1]} ${r.k.slice(0,4)}, ${money(r.v,false)}${b&&!it.income?r.v>b+.5?', over budget':', within budget':''}"><span class="col"><i class="${cls(r.v)}" style="height:${Math.max(3,Math.min(1,Math.max(0,r.v)/hi)*H).toFixed(1)}px"></i></span><span class="ml">${MN[+r.k.slice(5)-1]}<span class="cvv">${k$(r.v)}</span><small>${i===0||r.k.endsWith('-01')?r.k.slice(0,4):''}</small></span></button>`).join('')}</div></div>
+${b?`<div class="cvkey">${it.income?'':'<span><i></i>Within budget</span><span><i class="near"></i>Up to 10% over</span><span><i class="over"></i>More than 10% over</span>'}<span><i class="ln"></i>${it.income?'Target':'Budget'} now</span></div>`:''}
+${say?`<p class="cvsay">${say}</p>`:''}
+<div class="arow"><span class="tm">${c.y} so far</span><span></span><span class="ta">${money(c.ytd)}</span></div>
+<div class="arow" style="border-bottom:0"><span class="tm">Average per month<span class="ts" style="display:block">${n?`Last ${n} finished month${n===1?'':'s'}`:'After the first full month'}</span></span><span></span><span class="ta">${c.avg==null?'—':money(c.avg)}</span></div></section>`}
+function shCat(key){const it=catItem(key);if(!it)return'<div class="grab"></div><p class="note">That category isn’t here anymore.</p><div class="btns"><button class="btn sec" data-a="close">Close</button></div>';
+  const c=catStats(it),b=budOf(it),set=new Set(it.cats),by={};
+  for(const t of T){if(t.exclude||mk(t.date)>c.m)continue;const ls=t.lines.filter(l=>set.has(l.cat));if(!ls.length)continue;t.view=r2(ls.reduce((a,l)=>a+l.amt,0));t.gcat=ls.reduce((x,l)=>Math.abs(l.amt)>Math.abs(x.amt)?l:x,ls[0]).cat;(by[mk(t.date)]||(by[mk(t.date)]=[])).push(t)}
+  const ks=[...new Set([c.m,...Object.keys(by)])].sort().reverse(),show=ks.slice(0,3+CATV.n);
+  const kids=it.type==='grp'?it.cats.map(k=>({k,v:catSpent(k,c.m),b:BUD[k]?.a||0})).filter(x=>Math.abs(x.v)>.5||x.b).sort((x,y)=>y.v-x.v):[];
+  return`<div class="grab"></div><div class="cvbar"><button class="link" data-a="close">${NAV.length?'‹ Back':'Close'}</button><button class="link" data-a="budone" data-v="${esc(key)}">${it.type==='grp'?'Budgets &amp; color':'Color'}</button></div>
+<div id="cattop">${catTop(it)}</div>
+${it.type==='grp'?`<section class="card" style="margin-top:14px"><div class="ch"><h2>In this group</h2></div>${kids.map(x=>`<button class="arow" data-a="itemgo" data-v="${esc(x.k)}"><span class="tm rowi">${mbadge(x.k,CATS[x.k].c)}<span>${esc(CATS[x.k].n)}</span></span><span></span><span class="ta">${money(x.v,false)}${x.b?` <span class="ts">of ${money(x.b,false)}</span>`:''}</span></button>`).join('')}<p class="note">Tap one to see its months and change its budget. The group’s budget is their total.</p></section>`
+  :`<section class="card" style="margin-top:14px"><div class="ch"><h2>${it.income?'Monthly target':'Monthly budget'}</h2></div><div class="cvbud"><input id="catbud" data-i="catbud" type="number" inputmode="decimal" min="0" step="1" value="${esc(CATV.bud??(b||''))}" placeholder="None" aria-label="Monthly budget for ${esc(it.name)}"><button class="btn" data-a="catsave" data-v="${esc(key)}">Save</button></div><p class="note" style="margin-bottom:0">Type an amount to see how past months would have done. Nothing changes until you save.</p></section>`}
+<section class="card cvtx" style="margin-top:14px;padding:8px 10px"><div class="ch" style="padding:0 6px"><h2>Transactions</h2><button class="link" data-a="catall" data-v="${esc(key)}">View all ›</button></div>
+${show.map(k=>`<div class="dhead"><span>${MNL[+k.slice(5)-1]}${k.slice(0,4)!==c.y?' '+k.slice(0,4):''}</span><span>${money(spentOf(it,k))}</span></div>${(by[k]||[]).map(t=>txRow(t)).join('')||'<p class="note" style="padding:0 6px">Nothing here this month.</p>'}`).join('')}
+${show.length<ks.length?`<div class="btns" style="justify-content:center"><button class="btn sec" data-a="catmore">Show earlier months</button></div>`:''}</section>`}
+// Keep the picked month in view; on a redraw, stay where you'd scrolled to.
+function catScroll(x){const el=$('#cvchart');if(!el)return;if(x!=null){el.scrollLeft=x;return}const on=el.querySelector('.cvm.on');el.scrollLeft=on?on.offsetLeft+on.offsetWidth*1.5-el.clientWidth:1e6}
+function openCat(key){const cur=MONTHS.at(-1),m=SH&&SH.type==='cat'&&CATV.m?CATV.m:S.tab==='cats'&&S.cm?S.cm:cur;openSheet('cat',key,{m,n:0,bud:null})}
 
 /* ---------- RECURRINGS ---------- */
 function vRec(){const all_=recData(),act=all_.filter(r=>r.active&&r.dueNow),later=all_.filter(r=>r.active&&!r.dueNow).sort((a,b)=>String(a.next).localeCompare(String(b.next))),gone=all_.filter(r=>!r.active),paid=act.reduce((a,r)=>a+r.paidAmt,0),left=act.reduce((a,r)=>a+r.left,0),un=untracked();
@@ -1459,10 +1515,11 @@ function shPick(id){const t=TB[id];if(!t)return'';const n=catUse();
 <div class="ts pickfor">${esc(t.merchant)} · ${money(Math.abs(t.amt))}</div></div>
 <div class="picklist">${ks.map(k=>`<button class="pickrow${k===t.cat?' on':''}" data-a="pickset" data-v="${esc(k)}" data-s="${esc((CATS[k].n+' '+(PGN[CATS[k].p]?.[1]||'')).toLowerCase())}">${mbadge(k,CATS[k].c)}<span class="tm">${esc(CATS[k].n)}</span>${k===t.cat?'<span class="pchk" aria-label="Current">✓</span>':''}</button>`).join('')}<p class="note" id="picknone" hidden>No category matches that.</p></div>`}
 function pickFilter(v){const q=String(v||'').trim().toLowerCase();let any=0;document.querySelectorAll('.pickrow').forEach(r=>{const ok=!q||r.dataset.s.includes(q);r.hidden=!ok;if(ok)any++});const nn=$('#picknone');if(nn)nn.hidden=!!any}
-const SHEETS={widget:shWidget,amzbm:shAmzBm,contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
-function openSheet(type,id){SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0}
-function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
-function closeSheet(){SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
+const SHEETS={widget:shWidget,amzbm:shAmzBm,contrib:shContrib,rec:shRec,amzscript:shAmzScript,amzprev:shAmzPrev,invacct:shInvAcct,manacct:shManAcct,pick:shPick,budone:shBudOne,cat:shCat,tx:shTx,rule:shRule,filters:shFilters,budgets:shBud,saveview:shView};
+function openSheet(type,id,v){if(SH&&SH.type==='cat'&&!(type==='cat'&&id===SH.id))NAV.push({id:SH.id,v:CATV,st:$('.panel').scrollTop,x:$('#cvchart')?.scrollLeft});if(v)CATV=v;SH={type,id};$('#sheet').dataset.t=type;$('#sheet').hidden=false;document.body.style.overflow='hidden';refreshSheet();$('.panel').scrollTop=0;if(type==='cat')catScroll()}
+function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop,cx=$('#cvchart')?.scrollLeft;$('#sheetBody').innerHTML=SHEETS[SH.type](SH.id);p.scrollTop=st;if(SH.type==='cat')catScroll(cx);if(SH.type==='rule')updatePreview();if(SH.type==='pick')pickFilter(TMP.cq)}
+function closeSheet(){if(NAV.length){const b=NAV.pop();EDIT=null;TMP={};CATV=b.v;SH={type:'cat',id:b.id};$('#sheet').dataset.t='cat';refreshSheet();$('.panel').scrollTop=b.st;catScroll(b.x);return}SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
+function closeAll(){NAV=[];closeSheet()}
 
 /* ---------- render ---------- */
 const BASEP=[['tx','Transactions'],['dash','Dashboard'],['cats','Categories'],['rec','Recurrings'],['cf','Cash flow'],['inv','Investments'],['ret','Retirement'],['set','Settings']];
@@ -1489,21 +1546,26 @@ function render(){if(!USER)return;ro.disconnect();const rebuilt=shell(),first=$(
   for(const[k]of PAGES)$('#pg-'+k+'>.wrap').innerHTML=VIEWR[k]();reviewBadge();renderList();mountCharts();if(first||rebuilt)go(S.tab,false);else markPill()}
 const recalc=()=>{compute();render();refreshSheet()};
 const afterF=()=>{S.view=null;S.showN=120;render();refreshSheet()};
-const goTx=f=>{S.f={...F0(),...f};S.q='';S.view=null;S.showN=120;closeSheet();render();go('tx');$('#pg-tx').scrollTop=0};
-function showLogin(msg){USER=null;closeSheet();$('#pager').hidden=true;$('#pills').hidden=true;$('#main').hidden=false;$('#main').innerHTML=`<section class="card" style="max-width:460px;margin:0 auto"><h2>Sign in</h2><p class="note">Use your Supabase login for this project. Your money data is locked to your account.</p>
+const goTx=f=>{S.f={...F0(),...f};S.q='';S.view=null;S.showN=120;closeAll();render();go('tx');$('#pg-tx').scrollTop=0};
+function showLogin(msg){USER=null;closeAll();$('#pager').hidden=true;$('#pills').hidden=true;$('#main').hidden=false;$('#main').innerHTML=`<section class="card" style="max-width:460px;margin:0 auto"><h2>Sign in</h2><p class="note">Use your Supabase login for this project. Your money data is locked to your account.</p>
 <form id="lf"><label class="field"><span>Email</span><input id="le" type="email" autocomplete="username" required></label><label class="field"><span>Password</span><input id="lp" type="password" autocomplete="current-password" required></label><div class="err" id="lerr">${esc(msg||'')}</div><div class="btns"><button class="btn" type="submit">Sign in</button></div></form></section>`}
 async function start(){$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML='<section class="card"><p class="note">Loading your money…</p></section>';try{await loadAll();render();syncAlerts();pushInit();syncAmazon()}catch(e){console.error(e);$('#main').hidden=false;$('#pager').hidden=true;$('#main').innerHTML=`<section class="card"><h2>Couldn’t load</h2><p class="note">${esc(e.message||e)}</p><div class="btns"><button class="btn" data-a="retry">Try again</button><button class="btn sec" data-a="signout">Sign out</button></div></section>`}}
 async function moveRule(id,d){const i=RULES.findIndex(r=>r.id===id),j=i+d;if(i<0||j<0||j>=RULES.length)return;[RULES[i],RULES[j]]=[RULES[j],RULES[i]];RULES.forEach((r,k)=>r.priority=(k+1)*10);render();
   try{await Promise.all([RULES[i],RULES[j]].map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))));if(RULES.some((r,k)=>k!==i&&k!==j))await Promise.all(RULES.filter((r,k)=>k!==i&&k!==j).map(r=>q(sb.from('money_rules').update({priority:r.priority}).eq('id',r.id))))}catch(e){fail(e)}}
 const ACT={
-  tab:v=>go(v),go:v=>{closeSheet();go(v)},retry:()=>start(),
+  tab:v=>go(v),go:v=>{closeAll();go(v)},retry:()=>start(),
   cexp:g=>{S.open.has(g)?S.open.delete(g):S.open.add(g);render()},
   cm:v=>{S.cm=MONTHS[+v]||null;render()},
 rm:v=>{S.rm=MONTHS[+v]||null;render()},
 rvsec:v=>{S.rv=S.rv===v?null:v;S.revAll=false;render()},
 rvnorm:id=>{const n=new Set(revNormal()),was=n.has(id);was?n.delete(id):n.add(id);setPref('revnorm',[...n].slice(-500));render();toast(was?'Counted as unusual again':'Marked normal')},
 rvcat:c=>{const cur=MONTHS.at(-1),k=S.rm&&MONTHS.includes(S.rm)?S.rm:cur;goTx({cats:[c],range:'custom',from:k+'-01',to:k===cur?ds(TODAY):ds(new Date(+k.slice(0,4),+k.slice(5),0))})},
-  itemgo:key=>{const it=topItems().find(i=>i.key===key),cats=it?it.cats:[key],cur=MONTHS.at(-1),k=S.tab==='cats'&&S.cm?S.cm:cur;goTx({cats,range:'custom',from:k+'-01',to:k===cur?ds(TODAY):ds(new Date(+k.slice(0,4),+k.slice(5),0))})},
+  itemgo:key=>openCat(key),
+  catm:k=>{CATV.m=k;CATV.n=0;refreshSheet()},catmore:()=>{CATV.n+=6;refreshSheet()},
+  catall:key=>{const it=catItem(key);if(it)goTx({cats:it.cats})},
+  catsave:async(key,b)=>{const v=$('#catbud').value;if(v!==''&&!(+v>=0)){toast('Enter an amount');return}b.disabled=true;
+    try{if(+v>0){await q(sb.from('money_budgets').upsert({owner:USER.id,category_id:key,amount:+v,rollover:false},{onConflict:'owner,category_id'}));BUD[key]={a:+v,roll:false}}else{await q(sb.from('money_budgets').delete().eq('category_id',key));delete BUD[key]}
+      CATV.bud=null;recalc();toast(+v>0?'Budget saved':'Budget removed')}catch(e){b.disabled=false;fail(e)}},
   budone:key=>openSheet('budone',key),
   savebud:async key=>{const v=$('#budv').value;if(v===''||!(+v>=0)){$('#buderr').textContent='Enter an amount.';return}try{await q(sb.from('money_budgets').upsert({owner:USER.id,category_id:key,amount:+v,rollover:false},{onConflict:'owner,category_id'}));BUD[key]={a:+v,roll:false};closeSheet();recalc();toast('Budget saved')}catch(e){fail(e)}},
   delbud:async key=>{try{await q(sb.from('money_budgets').delete().eq('category_id',key));delete BUD[key];closeSheet();recalc();toast('Budget removed')}catch(e){fail(e)}},
@@ -1627,7 +1689,8 @@ const CHG={colorpick:(v,el)=>setColor(el.dataset.k,v),colkids:(v,el)=>{TMP.colki
   splitcat:(v,el)=>{TMP.split[+el.dataset.k].cat=v},
   impfile:(v,el)=>{const f=el.files&&el.files[0];if(f)importCopilot(f);el.value=''},
   amzfile:(v,el)=>{const f=el.files&&el.files[0];if(f)importAmazon(f);el.value=''}};
-const LIVE={catq:v=>{TMP.cq=v;pickFilter(v)},
+const LIVE={catbud:v=>{const it=SH&&catItem(SH.id);if(!it)return;CATV.bud=v;const x=$('#cvchart')?.scrollLeft;$('#cattop').innerHTML=catTop(it);catScroll(x)},
+  catq:v=>{TMP.cq=v;pickFilter(v)},
   rname:v=>{EDIT.name=v},rtags:v=>{EDIT.act.tags=v},rren:v=>{EDIT.act.rename=v},
   cv:(v,el)=>{EDIT.conds[+el.dataset.k].v=v;updatePreview()},cv2:(v,el)=>{EDIT.conds[+el.dataset.k].v2=v;updatePreview()},
   splitamt:(v,el)=>{TMP.split[+el.dataset.k].amt=v;const t=TB[SH.id],tot=Math.abs(t.amt),used=TMP.split.reduce((s,x)=>s+(+x.amt||0),0);$('#splitleft').textContent=`${money(tot-used)} left to assign of ${money(tot)}`}};
