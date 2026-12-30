@@ -156,6 +156,11 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .page{flex:0 0 100%;width:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-align:start;scroll-snap-stop:always;overscroll-behavior-y:contain}
 .page>.wrap{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
 #toast{bottom:calc(24px + env(safe-area-inset-bottom))}
+/* pull down to check the banks */
+#ptr{position:absolute;left:0;right:0;height:56px;display:flex;align-items:center;justify-content:center;gap:10px;opacity:0;pointer-events:none;font-weight:600;font-size:14px;color:var(--mute)}
+#ptr svg{width:26px;height:26px;fill:none;stroke-width:3;stroke-linecap:round;flex:none}#ptr .pt0{stroke:var(--line)}#ptr .pt1{stroke:#2f7de1;stroke-dasharray:63;stroke-dashoffset:63}
+#ptr.busy svg{animation:ptspin .8s linear infinite}#ptr.busy .pt1{stroke-dashoffset:42}
+@keyframes ptspin{to{transform:rotate(360deg)}}
 /* dashboard */
 .sug{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
 .sico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:var(--card2);border:1px solid var(--line)}
@@ -330,6 +335,7 @@ body.blur:not(.peek) :is(.cvv,.cvsay,.cvbud input,.cvamt,.cvtx .dhead span:last-
 <path d="M53 9 H79 V14 C70 12 62 12 53 15 Z" fill="#fff" opacity=".22"/>
 <text x="66.5" y="31" text-anchor="middle" font-family="'Barlow Condensed',Barlow,Arial,sans-serif" font-style="italic" font-weight="700" font-size="20" fill="#fff" letter-spacing=".5">FP</text></svg><span class="wm"><b>FAUX</b><i>PILOT</i></span></div></div><nav class="pills" id="pills" aria-label="Pages" hidden></nav></header>
 <main class="wrap" id="main"><section class="card"><p class="note">Loading…</p></section></main>
+<div id="ptr" role="status"><svg viewBox="0 0 26 26" aria-hidden="true"><circle class="pt0" cx="13" cy="13" r="10"/><circle class="pt1" cx="13" cy="13" r="10" transform="rotate(-90 13 13)"/></svg><span></span></div>
 <div class="pager" id="pager" hidden></div>
 <div id="sheet" hidden><div class="scrim" data-a="close"></div><div class="panel" role="dialog" aria-modal="true" aria-label="Details"><div id="sheetBody"></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -1604,6 +1610,29 @@ function refreshSheet(){if(!SH)return;const p=$('.panel'),st=p.scrollTop,cx=$('#
 function closeSheet(){if(NAV.length){const b=NAV.pop();EDIT=null;TMP={};CATV=b.v;SH={type:'cat',id:b.id};$('#sheet').dataset.t='cat';refreshSheet();$('.panel').scrollTop=b.st;catScroll(b.x);return}SH=null;EDIT=null;TMP={};$('#sheet').hidden=true;document.body.style.overflow=''}
 function closeAll(){NAV=[];closeSheet()}
 
+/* ---------- PULL DOWN TO REFRESH ---------- */
+// Really asks every connected bank feed for anything new (same as Settings → Sync now). One check at a time.
+let bankJob=null;const bankSync=()=>bankJob||(bankJob=plaidCall({action:'sync'}).finally(()=>{bankJob=null}));
+let pullBusy=false;
+const pullShow=(y,txt,ease)=>{const g=$('#pager'),r=$('#ptr');g.style.transition=r.style.transition=ease?'transform .25s ease-out,opacity .25s':'';g.style.transform=y?`translateY(${y}px)`:'';r.style.top=g.offsetTop+'px';r.style.opacity=Math.min(1,y/50);
+  if(txt!=null){const l=r.querySelector('span');if(l.textContent!==txt)l.textContent=txt}r.querySelector('.pt1').style.strokeDashoffset=pullBusy?'':63*(1-Math.min(1,y/64))};
+const calm=async()=>{while(SH||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))await new Promise(r=>setTimeout(r,400))};
+async function pullRefresh(){if(pullBusy)return;pullBusy=true;$('#ptr').classList.add('busy');pullShow(56,CONNS.length?'Checking your banks…':'Refreshing…',true);let msg;
+  try{if(CONNS.length){let t;const r=await Promise.race([bankSync(),new Promise((_,no)=>{t=setTimeout(()=>no(new Error('the banks are taking too long')),6e4)})]).finally(()=>clearTimeout(t));
+      const rs=Object.entries(r.results||{}),n=rs.reduce((a,[,x])=>a+(x.added||0),0),bad=rs.filter(([,x])=>x.error).map(([id])=>CONNS.find(c=>c.item_id===id)?.institution||'A bank');
+      msg=(n?n+' new transaction'+(n>1?'s':''):bad.length?'Nothing new':'Checked. Plaid has nothing new yet')+(bad.length?'. Couldn’t reach '+bad.join(', '):'')}
+    else msg='Refreshed'}
+  catch(e){console.warn('pull refresh',e);msg='Couldn’t check the banks: '+(e.message||e)}
+  pullBusy=false;$('#ptr').classList.remove('busy');pullShow(0,null,true);toast(msg);
+  await calm();if(USER)await reload()}
+(()=>{const g=$('#pager');let y0=0,x0=0,pg=null,on=false,d=0;
+  g.addEventListener('touchstart',e=>{pg=null;on=false;d=0;if(pullBusy||SH||e.touches.length>1||e.target.closest('input[type=range]'))return;const p=e.target.closest('.page');if(!p||p.scrollTop>0)return;pg=p;y0=e.touches[0].clientY;x0=e.touches[0].clientX},{passive:true});
+  g.addEventListener('touchmove',e=>{if(!pg)return;const dy=e.touches[0].clientY-y0,dx=e.touches[0].clientX-x0;
+    if(!on){if(!dx&&!dy)return;if(e.touches.length>1||dy<=Math.abs(dx)||!e.cancelable){pg=null;return}on=true}
+    if(e.cancelable)e.preventDefault();d=Math.min(96,Math.max(0,dy)*.5);pullShow(d,d>=64?'Let go to check your banks':'Pull to refresh')},{passive:false});
+  const end=go=>{if(!on){pg=null;return}on=false;pg=null;if(go&&d>=64)pullRefresh();else pullShow(0,null,true)};
+  g.addEventListener('touchend',()=>end(true));g.addEventListener('touchcancel',()=>end(false))})();
+
 /* ---------- render ---------- */
 const BASEP=[['tx','Transactions'],['dash','Dashboard'],['cats','Categories'],['rec','Recurrings'],['cf','Cash flow'],['inv','Investments'],['ret','Retirement'],['set','Settings']];
 // Review tab sits farthest left while review mode is on (Settings → App).
@@ -1661,7 +1690,7 @@ rvcat:c=>{const cur=MONTHS.at(-1),k=S.rm&&MONTHS.includes(S.rm)?S.rm:cur;goTx({c
   recstop:async(l,b)=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to stop';return}closeSheet();await ACT.untrack(l);setRecCfg(l,{f:null,d1:null,d2:null,amt:null})},
   addrec:()=>{const t=TB[SH.id],n=$('#newrec').value.trim();if(!n||n==='-'){$('#newrec').focus();return}setTxRec(t,n)},
   plaidconnect:v=>openPlaid(null,v==='inv'?'inv':undefined),plaidfix:v=>openPlaid(v),
-  plaidsync:async(v,b)=>{b.textContent='Syncing…';try{const r=await plaidCall({action:'sync'});const t=Object.values(r.results||{});const n=t.reduce((a,x)=>a+(x.added||0),0),m=t.reduce((a,x)=>a+(x.matched||0),0);await reload();toast(`Synced: ${n} new${m?', '+m+' matched to your history':''}`)}catch(e){toast('Sync failed: '+e.message);b.textContent='Sync now'}},
+  plaidsync:async(v,b)=>{b.textContent='Syncing…';try{const r=await bankSync();const t=Object.values(r.results||{});const n=t.reduce((a,x)=>a+(x.added||0),0),m=t.reduce((a,x)=>a+(x.matched||0),0);await reload();toast(`Synced: ${n} new${m?', '+m+' matched to your history':''}`)}catch(e){toast('Sync failed: '+e.message);b.textContent='Sync now'}},
   plaidremove:async(v,b)=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to remove';return}b.textContent='Removing…';try{await plaidCall({action:'remove',item_id:v});await reload();toast('Bank removed')}catch(e){toast('Couldn’t remove: '+e.message)}},
   dismiss:m=>{DISMISSED=[...new Set([...DISMISSED,m])];store.set('dismissed',DISMISSED);render()},
   track:async m=>{const ids=T.filter(t=>t.merchant===m).map(t=>t.id);try{await dbUpdateTx(ids,{recurring:m});localPatch(ids,{recurring:m});recalc();toast('Tracking '+m)}catch(e){fail(e)}},
